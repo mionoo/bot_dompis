@@ -6,7 +6,7 @@ const { createReportQueue } = require('../core/reportQueue');
 
 test('GAUL uses authoritative status, MySQL mapping fallback and tags matching PIC once', () => {
   const tracked = { service_no: '00123', previous_incident: 'OLD', previous_reported_date: '2026-08-20 10:00:00' };
-  const current = { incident: 'NEW', service_no: '00123', status: 'BACKEND', reported_date: '2026-11-14 09:00:00', workzone: 'PME' };
+  const current = { incident: 'NEW', classification_flag: 'TECHNICAL', service_no: '00123', status: 'BACKEND', reported_date: '2026-11-14 09:00:00', workzone: 'PME' };
   const group = { SERVICE_AREA: 'PAMEKASAN', BRANCH: 'SURABAYA', ZONEBOT: 'AssistSuramadu' };
   assert.equal(prepareReminder(tracked, null, null, group), null);
   assert.equal(prepareReminder(tracked, { ...current, status: 'CLOSED' }, null, group), null);
@@ -91,4 +91,18 @@ test('GAUL splits long reports at complete ticket boundaries with context', () =
     for (const [, id] of message.matchAll(/<b>ACTIVE-(\d+)<\/b>/g)) assert.ok(message.includes('PREV-' + id + ' —'));
   }
   assert.equal(messages.join('').match(/<b>ACTIVE-\d+<\/b>/g).length, rows.length);
+});
+
+test('GAUL reminder excludes disallowed classifications without changing stored tracking', () => {
+  const tracked = { incident: 'ACTIVE', closed: false };
+  const current = { incident: 'ACTIVE', service_no: '00123', status: 'OPEN',
+    classification_flag: ' technical ', classification_path: '', owner_group: 'OTHER' };
+  const group = { SERVICE_AREA: 'KAPASAN', BRANCH: 'SURABAYA' };
+  assert.ok(prepareReminder(tracked, current, null, group));
+  for (const fields of [
+    { classification_flag: null }, { classification_flag: 'NONTECH' },
+    { classification_path: ' Z_PERMINTAAN_044 ' }, { classification_path: 'c_req_001_002' },
+    { owner_group: ' erm-retensi ' },
+  ]) assert.equal(prepareReminder(tracked, { ...current, ...fields }, null, group), null);
+  assert.deepEqual(tracked, { incident: 'ACTIVE', closed: false });
 });

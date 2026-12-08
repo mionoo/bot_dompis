@@ -35,7 +35,7 @@ async function fetchCurrent(ids) {
     for (let i = 0; i < ids.length; i += 100) {
       const chunk = ids.slice(i, i + 100);
       const [rows] = await connection.execute({
-        sql: 'SELECT incident, service_no, status, status_date, resolve_date, reported_date, source_ticket, customer_type, customer_segment, service_type, summary, workzone FROM piloting_tickets WHERE incident IN (' +
+        sql: 'SELECT incident, service_no, status, status_date, resolve_date, reported_date, source_ticket, customer_type, customer_segment, service_type, summary, workzone, classification_flag, classification_path, owner_group FROM piloting_tickets WHERE incident IN (' +
           chunk.map(() => '?').join(',') + ')', timeout: 15000,
       }, chunk);
       result.push(...rows);
@@ -44,8 +44,14 @@ async function fetchCurrent(ids) {
   } finally { connection.destroy(); }
 }
 
+function eligibleTicket(ticket) {
+  return normalize(ticket?.classification_flag) === 'TECHNICAL' &&
+    !['Z_PERMINTAAN_044', 'C_REQ_001_002'].includes(normalize(ticket?.classification_path)) &&
+    normalize(ticket?.owner_group) !== 'ERM-RETENSI';
+}
+
 function prepareReminder(tracked, current, segment, group) {
-  if (!current || !normalize(current.status) || normalize(current.status) === 'CLOSED' ||
+  if (!current || !eligibleTicket(current) || !normalize(current.status) || normalize(current.status) === 'CLOSED' ||
       typeof current.service_no !== 'string') return null;
   const area = normalize(group?.SERVICE_AREA || segment?.SERVICE_AREA);
   const branch = branchName(group?.BRANCH || segment?.BRANCH);

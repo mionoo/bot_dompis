@@ -35,3 +35,21 @@ sebelum aktivasi tidak diperiksa ulang otomatis.
 
 Tidak ada migrasi tabel MySQL. Tes lokal:
 node --test tests/gaul.test.js
+
+
+## Filter tiket aktif
+
+Tiket baru hanya dimasukkan ke antrean jika classification_flag adalah TECHNICAL,
+classification_path bukan Z_PERMINTAAN_044 atau C_REQ_001_002, dan owner_group
+bukan ERM-RETENSI. Nilai dinormalisasi dengan trim dan kapitalisasi.
+Flag kosong tidak lolos. Worker mengecek ulang filter dari MySQL sebelum matching,
+termasuk untuk pekerjaan antrean lama. Riwayat tiket CLOSED pembanding tidak
+mendapat filter tambahan ini.
+
+Pengingat mengambil ketiga kolom tersebut dari MySQL dan memeriksa aturan yang
+sama sebelum menyusun pesan. Tiket GAUL tersimpan yang tidak memenuhi filter
+cukup dilewati; tidak dihapus atau ditandai CLOSED. Jika diperbarui sehingga
+memenuhi syarat lagi, tiket masih dapat masuk pengingat selama belum CLOSED.
+
+Deploy Node melalui Git; salin DOWNLOAD_AREA3/gaul_checker.py ke folder scraper
+server dan restart D_AREA3 untuk mengaktifkan filter pada tiket baru.
