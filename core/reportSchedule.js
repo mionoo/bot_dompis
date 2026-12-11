@@ -32,7 +32,6 @@ function createReportScheduler(deps, queue, logger = console) {
     if (operationalReady) {
       try {
         await deps.clearSegment();
-        await deps.clearAll();
       } catch (_) { logger.error('❌ Pembersihan data operasional gagal'); }
     }
     for (const mode of ['active', 'hourly']) {

@@ -1,5 +1,5 @@
 const { cariGroups } = require('../../models/group')
-const { Idgrups , cariidgroup, idgrupKawal, Idgrupb2b} = require('../../models/idgrupTelegram')
+const { Idgrups , cariidgroup, idgrupKawal} = require('../../models/idgrupTelegram')
 
 
 async function findGroupByWorkzone(workzone) {
@@ -32,26 +32,6 @@ async function findGrupReport() {
 }
 
 
-
-async function findGrupKawal() {
-  return await cariidgroup({
-    TIPE_GRUP: 'KAWAL',
-    SERVICE_AREA: {
-      $exists: true,
-      $nin: ['', null]
-    }
-  });
-}
-
-async function findGrupb2b() {
-  return await cariidgroup({
-    TIPE_GRUP: 'B2B',
-    SERVICE_AREA: {
-      $exists: true,
-      $nin: ['', null]
-    }
-  });
-}
 
 async function saveIdGroup(data) {
   return await Idgrups.findOneAndUpdate(
@@ -86,36 +66,14 @@ async function saveIdGroupKAWAL(data) {
 
 
 
-async function saveGroup(ctx, type) {
-  const chatId = ctx.chat.id
-  const title = ctx.chat.title
-
-  return Groups.findOneAndUpdate(
-    { chat_id: chatId },
-    {
-      chat_id: chatId,
-      title,
-      type
-    },
-    { upsert: true, new: true }
-  )
-}
-
-
-
-
 module.exports = { 
   findGroupByWorkzone, 
   saveIdGroup, 
-  saveGroup, 
-  findGrupKawal,
   findGrupOrder,
   findIdGroupBySA,
   // findGroupOrder,
   // findGroupReport,
   findGrupReport,
   saveIdGroupKAWAL,
-  findGrupb2b
 
 }
-

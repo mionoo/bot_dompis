@@ -2,7 +2,6 @@
 
 const {
   SegmentTickets,
-  AllTickets,
 } = require("../../models/dompis");
 
 // =========================
@@ -25,27 +24,5 @@ async function clearSegmentTickets() {
   }
 }
 
-// =========================
-// CLEAR ALL TICKETS
-// =========================
-
-async function clearAllTickets() {
-  try {
-    const result =
-      await AllTickets.deleteMany({});
-
-    console.log(
-      `🗑️ ${result.deletedCount} data all_tickets dihapus`
-    );
-  } catch (err) {
-    console.log(
-      "❌ Gagal hapus all_tickets:",
-      err.message
-    );
-  }
-}
-
-module.exports = {
-  clearSegmentTickets,
-  clearAllTickets,
-};
+// Ticket source is permanent. Only derived report data may be cleared.
+module.exports = { clearSegmentTickets };

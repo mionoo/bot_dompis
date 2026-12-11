@@ -2,45 +2,10 @@
 
 const { analyzeTTR } = require("./ttr.analyzer");
 const { buildTTRMessage } = require("./ttr.formatter");
-const { sendWithSplit } = require("./ttr.sender");
-const { findGrupReport, findGrupOrder } = require("../group/group.service");
-const { getSheetData } = require("../../adapters/gsheetTTRArea3");
+const { findGrupOrder } = require("../group/group.service");
 const { sendGlobal, delay} = require("../../core/globalSender");
 const { dariSACariZONEBOT } = require("./ttr.db");
 const { fetchTicketsByServiceAreas } = require("./ttr.mongo");
-
-// mapper
-function mapSheet(rows, area) {
-  if (!rows || rows.length <= 1) return [];
-
-  const [header, ...data] = rows;
-
-  return data.map((row) => ({
-    TIKET: row[0] || "",
-    REPORTED_DATE: row[1] || "",
-    STO: row[2] || "",
-    ND: row[3] || "",
-    SERVICE_TYPE: row[4] || "",
-    BOOKING_DATE: row[5] || "",
-    UMUR: row[6] || "",
-    SEGMEN: row[7] || "",
-    STATUS_FFG: row[8] || "",
-    DURASI: row[9] || "",
-    HSA: row[10] || "",
-    FLAGGING_TEKNISI: row[11] || "",
-    FLAGGING_PICKUP: row[12] || "",
-    branchArea: area,
-  }));
-}
-
-
-function extractArea(branch) {
-  return branch.replace(/branch\s*/i, "").trim();
-}
-
-
-
-
 
 async function runTTR(ctx) {
   try {

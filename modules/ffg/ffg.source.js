@@ -1,54 +1,40 @@
-const mysql = require("mysql2/promise");
-function createSource(driver = mysql) {
-  for (const key of ["HOST", "USER", "PASSWORD", "DATABASE"]) {
-    if (!process.env[`FFG_MYSQL_${key}`])
-      throw new Error(`Missing FFG_MYSQL_${key}`);
-  }
-  const pool = driver.createPool({
-    host: process.env.FFG_MYSQL_HOST,
-    port: Number(process.env.FFG_MYSQL_PORT || 3306),
-    user: process.env.FFG_MYSQL_USER,
-    password: process.env.FFG_MYSQL_PASSWORD,
-    database: process.env.FFG_MYSQL_DATABASE,
-    connectionLimit: 2,
-    dateStrings: true,
-    supportBigNumbers: true,
-    bigNumberStrings: true,
-    connectTimeout: 10000,
-  });
-  let connection;
-  async function execute(sql, params) {
-    if (!connection) throw new Error("FFG source lock not acquired");
-    const [lock] = await connection.query(
-      "SELECT IS_USED_LOCK('dompis_ffg_node_worker') = CONNECTION_ID() AS owned",
-    );
-    if (Number(lock[0].owned) !== 1) throw new Error("FFG source lock lost");
-    return connection.execute(sql, params);
+const { randomUUID } = require('node:crypto');
+const { database } = require('../piloting/source');
+function createSource(db = database()) {
+  const owner = randomUUID();
+  const leases = db.collection('worker_leases');
+  const tickets = db.collection('piloting_tickets');
+  let locked = false;
+  async function renew() {
+    const now = new Date();
+    const result = await leases.updateOne({ _id: 'ffg-status-worker', owner, expires_at: { $gt: now } },
+      { $set: { expires_at: new Date(now.getTime() + 120000) } });
+    if (result.matchedCount !== 1) { locked = false; throw new Error('FFG source lock lost'); }
   }
   return {
     async lock() {
-      connection = await pool.getConnection();
-      const [rows] = await connection.query(
-        "SELECT GET_LOCK('dompis_ffg_node_worker', 0) AS acquired",
-      );
-      if (Number(rows[0].acquired) !== 1)
-        throw new Error("Another FFG worker is running");
+      const now = new Date();
+      try {
+        const lease = await leases.findOneAndUpdate({ _id: 'ffg-status-worker',
+          $or: [{ expires_at: { $lte: now } }, { owner }] },
+        { $set: { owner, expires_at: new Date(now.getTime() + 120000) } },
+        { upsert: true, returnDocument: 'after', includeResultMetadata: false });
+        if (lease?.owner !== owner) throw new Error('Another FFG worker is running');
+        locked = true;
+      } catch (error) {
+        if (error.code === 11000) throw new Error('Another FFG worker is running');
+        throw error;
+      }
     },
     async byIncidents(incidents) {
+      if (!locked) throw new Error('FFG source lock not acquired');
+      await renew();
       if (!incidents.length) return [];
-      const [rows] = await execute(
-        {
-          sql: `SELECT * FROM piloting_tickets
-        WHERE incident IN (${incidents.map(() => "?").join(",")})`,
-          timeout: 15000,
-        },
-        incidents,
-      );
-      return rows;
+      return tickets.find({ incident: { $in: incidents } }).maxTimeMS(15000).toArray();
     },
     async close() {
-      if (connection) connection.destroy();
-      await pool.end();
+      await leases.deleteOne({ _id: 'ffg-status-worker', owner });
+      locked = false;
     },
   };
 }

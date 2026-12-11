@@ -1,4 +1,5 @@
 const ExcelJS = require("exceljs");
+const moment = require("moment-timezone");
 const { sla } = require("./ffg.logic");
 async function buildExcel(tickets, now = new Date()) {
   const workbook = new ExcelJS.Workbook();
@@ -53,7 +54,9 @@ async function buildExcel(tickets, now = new Date()) {
           key,
           value == null
             ? ""
-            : typeof value === "object"
+            : value instanceof Date
+              ? moment(value).tz("Asia/Jakarta").format("YYYY-MM-DD HH:mm:ss")
+              : typeof value === "object"
               ? JSON.stringify(value)
               : value,
         ]),

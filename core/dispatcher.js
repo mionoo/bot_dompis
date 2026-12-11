@@ -4,12 +4,10 @@ const { nakerCommand } = require("../modules/naker/naker.controller");
 const { handleNakerFlow } = require("../modules/naker/naker.flow");
 const { findNaker } = require("../modules/naker/naker.service");
 const { handleMessage } = require("./botLogic"); // ✅ TAMBAHKAN
-const { startCommand } = require("../modules/auth/auth.controller");
 const { handleAuthFlow } = require("../modules/auth/auth.flow");
 const { cekWorkzoneCommand } = require("../modules/group/group.controller");
 const { Markup } = require("telegraf");
 const { branches, findBranch } = require("../modules/branch/branch.data");
-const { fetchReport } = require("../modules/ttr/ttr.service");
 const { runTTR } = require("../modules/ttr/ttr.service");
 const { runTtrOfficer } = require("../modules/ttrOfficer/ttrOfficer.service");
 const { runTtrb2b } = require("../modules/ttrb2b/ttrb2b.service");
@@ -17,17 +15,10 @@ const { runTtrHD } = require("../modules/ttrHD/ttrHD.service");
 const { runGamas } = require("../modules/gamas/gamas.service");
 const { findOfficer } = require("../modules/naker/naker.service");
 const { runPloting } = require("../modules/ploting/ploting.runner");
-const {
-  sendEvidence,
-} = require("../modules/hookDompis/hookDompis.kirimTelegram");
 
 const {
   jalanSegmentasi,
 } = require("../modules/segmentasiTiket/segmentasi.start");
-const {
-  clearSegmentTickets,
-  clearAllTickets,
-} = require("../modules/segmentasiTiket/segmentasi.clear");
 
 const { Idgrupb2b, IdgrupHD } = require("../models/idgrupTelegram");
 const { bindFfgGroup } = require("../modules/ffg/ffg.binding");
@@ -246,20 +237,8 @@ async function dispatch(ctx) {
   // ======================
   if (isCommand("naker")) {
     const args = text.trim().split(/\s+/).slice(1);
-    //const data = await fetchReport(); // ⬅️ ini kuncinya
     //console.log(data);
     return nakerCommand(ctx, args);
-  }
-
-  //sendEvidence({ incident, type, chatId, topicId }
-  if (isCommand("teskirimevident")) {
-    await sendEvidence({
-      incident: "INC123456",
-      type: "CLOSE",
-      chatId: ctx.chat.id,
-      topicId: ctx.message?.message_thread_id || null,
-    });
-    return ctx.reply("Tes kirim evident berhasil 🚀");
   }
 
   const manualReports = [

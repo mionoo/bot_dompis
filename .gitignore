@@ -6,3 +6,9 @@ mnt/
 
 # Local Google service-account credentials
 config/gsheet.json
+
+# Keep local environment variants private; examples are safe to version
+.env.*
+!.env.example
+!.env.*.example
+.local/

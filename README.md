@@ -1,6 +1,6 @@
 # bot_12Agustus
 
-Bot Telegram (Telegraf) untuk operasional tiket/teknisi: registrasi naker (binding NIK ↔ akun Telegram), setup grup (ORDER/REPORT/KAWAL/B2B/HD), reminder TTR terjadwal, dan penerimaan webhook event dari sistem Dompis.
+Bot Telegram (Telegraf) untuk operasional tiket/teknisi: registrasi naker (binding NIK ↔ akun Telegram), setup grup (ORDER/REPORT/KAWAL/B2B/HD), reminder TTR terjadwal.
 
 ## Menjalankan proyek
 
@@ -12,7 +12,7 @@ npm run dev             # nodemon, auto-restart saat file berubah
 npm start                # node biasa, untuk production
 ```
 
-Lihat `.env.example` untuk daftar lengkap env var yang dibutuhkan (Mongo, 4 token bot Telegram, webhook, Google Sheets, dst).
+Lihat `.env.example` untuk daftar lengkap env var yang dibutuhkan (Mongo, 4 token bot Telegram, dst).
 
 ## Struktur proyek
 
@@ -26,11 +26,11 @@ core/
   globalSender.js         # kirim pesan lintas-bot berdasarkan zona
   botLogic.js             # fallback reply generik (halo, /help)
 modules/                  # satu folder per domain (auth, naker, branch, ttr, ttrb2b, ttrHD, ttrOfficer,
-                          #   ploting, hookDompis, segmentasiTiket, group, kawal, notification)
+                          #   ploting, segmentasiTiket, group)
 models/                   # schema Mongoose
-routers/webhook.js        # route Express utk terima webhook eksternal
+routers/webhook.js        # route Express /webhook/aplikasilain
 scripts/                  # utility satu-kali yang dijalankan manual (bukan bagian dari server):
-                          #   tambahnaker.js (import CSV), cekdataevent.js (debug), teswebhook.js (kirim dummy webhook)
+                          #   tambahnaker.js (import CSV)
 _archive/                 # file lama yang sudah tidak dipakai (backup/duplikat), disimpan agar tidak hilang,
                           # tapi tidak lagi di-require oleh kode manapun. Riwayat lengkap ada di git log.
 ```
@@ -98,3 +98,29 @@ Pilih branch dan service area melalui tombol, lalu tekan **Simpan** atau **Batal
 Pilihan branch mengikuti alokasi bot dan service area mengikuti branch terpilih.
 Sesi berlaku 15 menit dan juga dapat dibatalkan dengan /cancel. Hanya BRANCH
 dan SERVICE_AREA yang dapat diubah. NIK, nama, level, dan binding tetap.
+
+## Laporan tanpa event DOMPIS
+
+Integrasi event DOMPIS dan pengiriman evidence telah dihapus. TTR dan Ploting
+tidak membaca event teknisi atau menampilkan flagging teknisi. Ploting tidak lagi
+menyaring tiket berdasarkan status penugasan teknisi; filter wilayah, status,
+dan perhitungan SLA tetap berlaku. Koleksi MongoDB historis dan file evidence
+tidak dihapus.
+
+## Integrasi yang dibersihkan
+
+Laporan memakai MongoDB dan tidak lagi memerlukan integrasi Google Sheets.
+Registrasi NIK dan binding Telegram tetap aktif; alur registrasi nama lama
+telah dihapus. Utility manual dan file credential lokal tetap dipertahankan.
+
+Jalankan seluruh tes lokal dengan `npm test`. Tes memakai simulasi tanpa
+koneksi database produksi atau pengiriman Telegram.
+
+## Piloting MongoDB
+
+Sumber tiket permanen adalah `piloting_tickets` pada MONGO_URI. MongoDB harus
+berjalan sebagai replica set. Downloader/validator memakai database yang sama.
+`all_tickets` lama tidak lagi dibaca dan tidak dihapus. Scheduler hanya boleh
+membersihkan data turunan `segment_tickets`; rebuild segmentasi memakai transaksi.
+Worker `ffg:worker` tetap proses terpisah, sekarang membaca MongoDB langsung.
+Baca [panduan MongoDB](docs/MONGODB.md) sebelum deployment.

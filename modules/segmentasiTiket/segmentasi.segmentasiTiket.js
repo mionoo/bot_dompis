@@ -5,15 +5,6 @@ const mongoose = require("mongoose");
 const segmentTicketSchema =
   new mongoose.Schema(
     {
-    region: String,
-    witel: String,
-    summary: String,
-    perangkat: String,
-    device_name: String,
-    incident_domain: String,
-    description_actual_solution: String,
-    worklog_summary: String,
-    last_update_worklog: mongoose.Schema.Types.Mixed,
       incident: {
         type: String,
         unique: true,
@@ -68,6 +59,30 @@ const segmentTicketSchema =
       BRANCH: {
         type: String,
         default: null,
+      },
+      last_update_worklog:{
+        type: String,
+        default:null,
+      },
+      worklog_summary:{
+        type: String,
+        default:null,
+      },
+      summary:{
+        type: String,
+        default:null,
+      },
+      perangkat:{
+        type: String,
+        default:null,
+      },
+      incident_domain:{
+        type: String,
+        default:null,
+      },
+      description_actual_solution:{
+        type: String,
+        default:null,
       },
     },
     {

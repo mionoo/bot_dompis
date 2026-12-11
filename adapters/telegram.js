@@ -11,7 +11,6 @@ const {
   getBranchAllocation,
   getBranchesForBot,
 } = require("../modules/branch/branch.data");
-const { logging } = require("googleapis/build/src/apis/logging");
 const {
   Assist1,
   Assist2,

@@ -3,7 +3,6 @@ const canonical = new Map([
   ['cancel', 'cancel'], ['help', 'help'], ['naker', 'naker'],
   ['testtr', 'testtr'], ['tesploting', 'tesploting'], ['cekofficer', 'cekofficer'],
   ['tesgrupb2b', 'tesgrupb2b'], ['tesgruphd', 'tesgrupHD'],
-  ['teskirimevident', 'teskirimevident'],
 ]);
 function parseCommand(text, chatType, username) {
   const raw = String(text || '');

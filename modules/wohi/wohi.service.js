@@ -16,7 +16,7 @@ async function runWohi(now = new Date(), runtime = {}) {
   if (!bindings.length) return { ...summary, reason: 'NO_BINDINGS' };
   let rows;
   try { rows = await (runtime.source || createWohiSource()).fetchToday(reportDate); }
-  catch (error) { console.warn(`WO HI gagal | baca MySQL | ${errorCode(error)}`); throw error; }
+  catch (error) { console.warn(`WO HI gagal | baca MongoDB | ${errorCode(error)}`); throw error; }
   const mapping = await Groups.find({}).lean();
   const tickets = prepareTickets(rows, mapping);
   const unmapped = tickets.filter(t => !t.WOHI_BRANCH).length;

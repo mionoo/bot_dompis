@@ -28,7 +28,7 @@ test('operational work/cleanup precedes both FFG reports; original date is retai
   assert.equal(first, scheduler.requestSchedulerJob(job));
   assert.deepEqual(events, []); release(); await blocker; await first;
   assert.deepEqual(events, ['segment', 'ttr', 'officer', 'ploting', 'b2b', 'hd',
-    'gamas', 'clearSegment', 'clearAll', 'active', 'hourly']);
+    'gamas', 'clearSegment', 'active', 'hourly']);
 });
 test('night quarter-hour only runs FFG and errors do not prevent later reports/jobs', async () => {
   const events = [], queue = createReportQueue(logger);

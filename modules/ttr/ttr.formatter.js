@@ -129,13 +129,6 @@ function buildTTRMessage(hsa, list) {
         }
 
         // =========================
-        // FLAGGING TEKNISI
-        // =========================
-        if (t.FLAGGING_TEKNISI !== "" && t.FLAGGING_TEKNISI != null) {
-          extra += ` | ${t.FLAGGING_TEKNISI}`;
-        }
-
-        // =========================
         // TIKET B2B
         // =========================
         if (t.SEGMEN == "NODE_B"){

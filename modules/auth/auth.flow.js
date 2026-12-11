@@ -1,28 +1,11 @@
 // modules/auth/auth.flow.js
 
-const { registerUser } = require("./auth.service");
 const { Markup } = require("telegraf");
-const { branches } = require("../branch/branch.data");
 const { findNaker } = require("../naker/naker.service");
 
 async function handleAuthFlow(ctx) {
   const step = ctx.session?.step;
   const text = ctx.message?.text;
-
-  // =========================
-  // REGISTER NAME
-  // =========================
-  if (step === "REGISTER_NAME") {
-    await registerUser({
-      userId: ctx.from.id,
-      platform: "telegram",
-      name: text,
-    });
-
-    ctx.session = null;
-
-    return ctx.reply(`✅ Registrasi berhasil\nNama: ${text}`);
-  }
 
   // =========================
   // REGISTER NIK

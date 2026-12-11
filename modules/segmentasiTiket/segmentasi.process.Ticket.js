@@ -1,6 +1,7 @@
 // segmentasi.process.Ticket.js
 
 const moment = require("moment-timezone");
+const mongoose = require("mongoose");
 
 const AllTickets = require("./segmentasi.allTiket");
 
@@ -10,7 +11,7 @@ const Groups = require("./segmentasi.group");
 
 const { classifyTicket } = require("./segmentasi.classify.Ticket");
 
-async function processTickets() {
+async function rebuild(session) {
   console.log("🚀 Memulai proses...");
 
   // =================================
@@ -23,7 +24,7 @@ async function processTickets() {
       SERVICE_AREA: 1,
       BRANCH: 1,
     })
-    .lean();
+    .session(session).lean();
 
   const groupMap = {};
 
@@ -45,8 +46,9 @@ async function processTickets() {
   // AMBIL SEMUA DATA
   // =================================
 
-  const cursor = AllTickets.find({}).lean().cursor();
+  const cursor = AllTickets.find({}).session(session).lean().cursor();
 
+  await SegmentTickets.deleteMany({}, { session });
   let bulkOps = [];
 
   let total = 0;
@@ -149,7 +151,7 @@ async function processTickets() {
     // CLEAN DATA
     // =================================
 
-    // Worker MySQL sudah mengubah WIB menjadi ISO UTC. Jangan kurangi 7 jam lagi.
+    // Source dates are BSON UTC dates; do not apply another WIB offset.
     const cleanTicket = {
       incident: ticket.incident || null,
 
@@ -213,7 +215,7 @@ async function processTickets() {
 
     if (bulkOps.length >= 1000) {
       await SegmentTickets.bulkWrite(bulkOps, {
-        ordered: false,
+        ordered: false, session,
       });
 
       console.log(`✅ ${total} tiket diproses`);
@@ -228,7 +230,7 @@ async function processTickets() {
 
   if (bulkOps.length > 0) {
     await SegmentTickets.bulkWrite(bulkOps, {
-      ordered: false,
+      ordered: false, session,
     });
   }
 
@@ -241,4 +243,10 @@ async function processTickets() {
   console.log(`⏭️ Skip ${skipped} tiket`);
 }
 
+async function processTickets() {
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(() => rebuild(session), { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+  } finally { await session.endSession(); }
+}
 module.exports = processTickets;

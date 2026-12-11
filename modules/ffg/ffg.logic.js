@@ -18,6 +18,7 @@ function active(ticket) {
 }
 function sourceDate(value) {
   if (!value) return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? new Date(value) : null;
   const parsed = moment.tz(value, "YYYY-MM-DD HH:mm:ss", true, "Asia/Jakarta");
   return parsed.isValid() ? parsed.toDate() : null;
 }
@@ -52,24 +53,6 @@ function dayRange(now = new Date()) {
   const start = moment(now).tz("Asia/Jakarta").startOf("day");
   return { start: start.toDate(), end: start.clone().add(1, "day").toDate() };
 }
-function validateResults(data, services) {
-  if (data?.success !== true || !Array.isArray(data.results))
-    throw new Error("Invalid FFG response");
-  const results = new Map();
-  for (const result of data.results) {
-    if (
-      typeof result?.service_no !== "string" ||
-      typeof result.match !== "boolean" ||
-      !services.includes(result.service_no) ||
-      results.has(result.service_no)
-    )
-      throw new Error("Invalid FFG result");
-    results.set(result.service_no, result);
-  }
-  if (results.size !== services.length)
-    throw new Error("Incomplete FFG response");
-  return results;
-}
 function snapshot(row, now = new Date()) {
   if (typeof row.service_no !== "string")
     throw new Error("service_no must be text");
@@ -102,6 +85,5 @@ module.exports = {
   sourceDate,
   sla,
   dayRange,
-  validateResults,
   snapshot,
 };

@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
-const { active, sourceDate, sla, dayRange, validateResults, snapshot, STOP } =
+const { active, sourceDate, sla, dayRange, snapshot, STOP } =
   require('../modules/ffg/ffg.logic');
 const { buildExcel } = require('../modules/ffg/ffg.excel');
 const { Tickets, State } = require('../modules/ffg/ffg.models');
@@ -20,36 +20,24 @@ test('Mongoose pipeline update is explicitly enabled without opening a database'
   assert.equal(query._mongooseOptions.updatePipeline, true);
 });
 
-test('MySQL locks accept numeric and string 1 but reject unavailable or lost locks', async () => {
-  const names = ['HOST', 'USER', 'PASSWORD', 'DATABASE'].map(k => `FFG_MYSQL_${k}`);
-  const saved = names.map(k => process.env[k]);
-  names.forEach(k => { process.env[k] = 'fixture'; });
-  try {
-    for (const value of [1, '1', 0, '0', null]) {
-      let owned = value, executed = 0;
-      const connection = {
-        query: async sql => [[sql.includes('GET_LOCK') ? { acquired: value } : { owned }]],
-        execute: async () => { executed++; return [[{ incident: 'INC1' }]]; }, destroy: () => {},
-      };
-      const source = createSource({ createPool: () => ({
-        getConnection: async () => connection, end: async () => {},
-      }) });
-      try {
-        if (Number(value) === 1) {
-          await source.lock();
-          assert.deepEqual(await source.byIncidents(['INC1']), [{ incident: 'INC1' }]);
-          owned = '0';
-          await assert.rejects(source.byIncidents(['INC1']), /lock lost/);
-          assert.equal(executed, 1);
-        } else {
-          await assert.rejects(source.lock(), /Another FFG worker/);
-          assert.equal(executed, 0);
-        }
-      } finally { await source.close(); }
-    }
-  } finally {
-    names.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
-  }
+test('MongoDB worker lease guards source reads and detects lock loss', async () => {
+  let matched = 1, released = false;
+  const leases = {
+    findOneAndUpdate: async (filter, update) => ({ owner: update.$set.owner }),
+    updateOne: async () => ({ matchedCount: matched }),
+    deleteOne: async () => { released = true; },
+  };
+  const collection = { find(query) { assert.deepEqual(query, { incident: { $in: ['INC1'] } });
+    return { maxTimeMS: () => ({ toArray: async () => [{ incident: 'INC1' }] }) }; } };
+  const source = createSource({ collection: name => name === 'worker_leases' ? leases : collection });
+  await assert.rejects(source.byIncidents(['INC1']), /not acquired/);
+  await source.lock();
+  assert.deepEqual(await source.byIncidents(['INC1']), [{ incident: 'INC1' }]);
+  matched = 0;
+  await assert.rejects(source.byIncidents(['INC1']), /lock lost/);
+  await source.close(); assert.equal(released, true);
+  leases.findOneAndUpdate = async () => { throw Object.assign(new Error('duplicate'), { code: 11000 }); };
+  await assert.rejects(createSource({ collection: () => leases }).lock(), /Another FFG worker/);
 });
 const row = { id: '8', incident: 'INC1', service_no: '03135967129',
   status: 'ANALYSIS', status_validasi: 'OPEN', reported_date: '2026-10-12 08:00:00',
@@ -145,13 +133,6 @@ test('service numbers never coerced from numeric data', () => {
   assert.throws(() => snapshot({ ...row, service_no: 3135967129 }));
   assert.equal(snapshot(row).service_no, '03135967129');
 });
-test('API must return complete unique results; NOT MATCH is valid', () => {
-  const result = { service_no: row.service_no, match: false };
-  assert.equal(validateResults({ success: true, results: [result] }, [row.service_no]).get(row.service_no).match, false);
-  for (const results of [[], [result, result], [{ ...result, match: 'false' }],
-    [{ ...result, service_no: 'other' }]])
-    assert.throws(() => validateResults({ success: true, results }, [row.service_no]));
-});
 test('Excel roundtrip preserves full fields, literal formula-like text and leading zero', async () => {
   const ticket = { ...snapshot({ ...row, status: 'RESOLVED', extra_detail: 'complete' }),
     ffg: { source_sheet: 'HSI', service_type: 'POTS' }, matched_at: new Date() };
@@ -168,36 +149,37 @@ test('Excel roundtrip preserves full fields, literal formula-like text and leadi
   assert.equal(sheet.views[0].ySplit, 1);
 });
 
-test('sync captures final CLOSE once and excludes it from subsequent source reads', async () => {
+test('sync refreshes closed incidents and detects reopening', async () => {
   const saved = { find: Tickets.find, update: Tickets.updateOne,
     many: Tickets.updateMany, state: State.updateOne };
   const docs = [{ incident: 'INC1', status_validasi: 'OPEN' },
     { incident: 'INC2', status_validasi: 'CLOSE' }];
   const calls = [];
   Tickets.find = filter => {
-    assert.deepEqual(filter, { status_validasi: 'OPEN' });
+    assert.deepEqual(filter, {});
     return { select: () => ({ lean: () => ({ cursor: async function* () {
-      for (const doc of docs) if (doc.status_validasi === 'OPEN') yield doc;
+      for (const doc of docs) yield doc;
     } }) }) };
   };
   Tickets.updateMany = async (filter, update, options) => {
     if (Array.isArray(update)) assert.equal(options?.updatePipeline, true);
   };
   Tickets.updateOne = async (filter, update) => {
-    assert.equal(filter.status_validasi, 'OPEN');
+    assert.equal(filter.status_validasi, undefined);
     Object.assign(docs.find(d => d.incident === filter.incident), update.$set);
   };
   State.updateOne = async () => {};
   const worker = new FfgWorker({ byIncidents: async incidents => {
     calls.push(incidents);
-    return [{ ...row, status_validasi: 'CLOSE', status: 'RESOLVED' }];
+    return [{ ...row, status_validasi: calls.length === 1 ? 'CLOSE' : 'OPEN', status: calls.length === 1 ? 'RESOLVED' : 'ANALYSIS' }];
   } });
   try {
     await worker.sync();
     assert.equal(docs[0].status_validasi, 'CLOSE');
     assert.equal(docs[0].status, 'RESOLVED');
     await worker.sync();
-    assert.deepEqual(calls, [['INC1']]);
+    assert.deepEqual(calls, [['INC1', 'INC2'], ['INC1', 'INC2']]);
+    assert.equal(docs[0].status_validasi, 'OPEN');
   } finally {
     Tickets.find = saved.find; Tickets.updateOne = saved.update;
     Tickets.updateMany = saved.many; State.updateOne = saved.state;

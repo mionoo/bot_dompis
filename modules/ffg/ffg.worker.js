@@ -23,7 +23,7 @@ class FfgWorker {
       { updatePipeline: true },
     );
     let batch = [];
-    for await (const doc of Tickets.find({ status_validasi: "OPEN" })
+    for await (const doc of Tickets.find({})
       .select("incident")
       .lean()
       .cursor()) {
@@ -44,9 +44,9 @@ class FfgWorker {
     const rows = await this.source.byIncidents(incidents);
     for (const row of rows) {
       const data = snapshot(row);
-      // Read final CLOSE from MySQL once; never filter it from the source lookup.
+      // Refresh matched incidents including CLOSED, so reopening is detected.
       await Tickets.updateOne(
-        { incident: row.incident, status_validasi: "OPEN" },
+        { incident: row.incident },
         { $set: data },
       );
     }

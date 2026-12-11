@@ -45,22 +45,17 @@ const SEGMENT_B2B = {
 const SLA_MAPS = {
   HVC_DIAMOND: 3,
   VVIP: 3,
-
   HVC_PLATINUM: 6,
-
   HVC_GOLD: 12,
   RESELLER: 24,
   DATIN: 3,
-
   INDIBIZ: 4,
-
   REGULER: 24,
   TOP_OLO: 4,
   WIFI_ID: 24,
   FTTH_OLO: 4,
   GOLD: 12,
   DIAMOND: 3,
-
   GAMAS: 6,
   GAMAS_FEEDER: 10,
   GAMAS_GPON: 1,

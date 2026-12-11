@@ -7,7 +7,7 @@ const { parseCommand } = require('../core/commandParser');
 const username = 'Assist_SuraMadu_bot';
 test('all command families accept own bot mention and ignore other bots before routing', () => {
   for (const command of ['setgrup', 'set', 'start', 'register', 'cancel', 'help', 'naker',
-    'testtr', 'tesploting', 'cekofficer', 'tesgrupb2b', 'tesgrupHD', 'teskirimevident',
+    'testtr', 'tesploting', 'cekofficer', 'tesgrupb2b', 'tesgrupHD',
     'monHD_SURABAYA', 'ttrb2b_SURABAYA', 'ffg_SURABAYA', 'wohi_SURABAYA',
     'tesffgremin', 'tesffgalltiket', 'teswohi', 'setgamas', 'hapusgamas', 'hapusgrup', 'tesgamas']) {
     const result = parseCommand(`/${command}@${username}`, 'supergroup', username);

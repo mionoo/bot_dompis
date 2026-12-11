@@ -38,8 +38,9 @@ app.use(express.urlencoded({
 
 
 // connect DB
-connectDB()
 
+async function main() {
+  await connectDB();
 // webhook route
 const webhookRoute = require('./routers/webhook')
 app.use('/webhook', webhookRoute)
@@ -53,3 +54,7 @@ app.listen(process.env.PORT, () => {
   console.log(`Server jalan di port ${process.env.PORT}`)
 })
 
+
+}
+if (require.main === module) main().catch(async () => { console.error('Startup gagal: periksa MongoDB replica set dan konfigurasi.'); await require('mongoose').disconnect(); process.exitCode = 1; });
+module.exports = { main };

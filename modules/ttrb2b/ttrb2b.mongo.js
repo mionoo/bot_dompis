@@ -48,9 +48,7 @@ async function fetchTicketsByBranches(branches = []) {
 
       HSA: (t.SERVICE_AREA || "").toUpperCase(),
 
-      FLAGGING_TEKNISI: "",
 
-      FLAGGING_PICKUP: "",
 
       branchArea: (t.BRANCH || "").toUpperCase(),
     }));
@@ -63,17 +61,6 @@ async function fetchTicketsByBranches(branches = []) {
 
 function mappingSegmen(t) {
   return (t.jenis_tiket)
-}
-
-function formatDate(date) {
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: "Asia/Jakarta",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(date));
 }
 
 module.exports = {

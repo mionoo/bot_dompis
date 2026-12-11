@@ -4,7 +4,7 @@ const { prepareReminder, reminderMessages } = require('../modules/gaul/gaul.serv
 const { planReports, createReportScheduler } = require('../core/reportSchedule');
 const { createReportQueue } = require('../core/reportQueue');
 
-test('GAUL uses authoritative status, MySQL mapping fallback and tags matching PIC once', () => {
+test('GAUL uses authoritative status, MongoDB mapping fallback and tags matching PIC once', () => {
   const tracked = { service_no: '00123', previous_incident: 'OLD', previous_reported_date: '2026-08-20 10:00:00' };
   const current = { incident: 'NEW', classification_flag: 'TECHNICAL', service_no: '00123', status: 'BACKEND', reported_date: '2026-11-14 09:00:00', workzone: 'PME' };
   const group = { SERVICE_AREA: 'PAMEKASAN', BRANCH: 'SURABAYA', ZONEBOT: 'AssistSuramadu' };
@@ -32,10 +32,10 @@ test('GAUL runs hourly before segment cleanup, and is disabled by default', asyn
     .map(name => [name, async () => events.push(name)]));
   await createReportScheduler(deps, createReportQueue({ log() {} }))
     .requestSchedulerJob(planReports(date, false, false, true));
-  assert.deepEqual(events.slice(-3), ['gaul', 'clearSegment', 'clearAll']);
+  assert.deepEqual(events.slice(-2), ['gaul', 'clearSegment']);
 });
 
-test('scheduler still checks GAUL from MySQL if segment preparation fails', async () => {
+test('scheduler still checks GAUL from MongoDB if segment preparation fails', async () => {
   let checked = 0;
   const scheduler = createReportScheduler({
     segment: async () => { throw new Error('segment failed'); },

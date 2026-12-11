@@ -4,7 +4,6 @@ const { fetchTicketsByBranches } = require("./ttrOfficer.mongo");
 
 const { analyzeTtrOfficer } = require("./ttrOfficer.analyzer");
 const { buildTtrOfficerMessage } = require("./ttrOfficer.formatter");
-const { sendWithSplit } = require("../ttr/ttr.sender");
 
 const { findOfficer } = require("../naker/naker.service");
 //const { fetchReportsByAreas } = require("../ttr/ttr.service");

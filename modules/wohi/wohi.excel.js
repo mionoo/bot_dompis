@@ -1,4 +1,5 @@
 const ExcelJS = require('exceljs');
+const moment = require('moment-timezone');
 const { summarize, summarizeSources, sourceGroup } = require('./wohi.logic');
 async function buildWohiExcel(tickets) {
   const workbook = new ExcelJS.Workbook();
@@ -22,7 +23,7 @@ async function buildWohiExcel(tickets) {
   details.columns = columns.map(key => ({ header: key, key, width: key === 'customer_name' ? 32 : 24 }));
   for (const ticket of tickets) details.addRow(Object.fromEntries(columns.map(key => {
     const value = key === 'WOHI_SOURCE_GROUP' ? sourceGroup(ticket.source_ticket) : ticket[key];
-    return [key, value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : value];
+    return [key, value == null ? '' : value instanceof Date ? moment(value).tz('Asia/Jakarta').format('YYYY-MM-DD HH:mm:ss') : typeof value === 'object' ? JSON.stringify(value) : value];
   })));
   details.getColumn('service_no').numFmt = '@';
   for (const sheet of [summary, details]) {

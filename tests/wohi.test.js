@@ -89,25 +89,14 @@ test('unknown categories retained, duplicates use latest source row, service num
   assert.equal(prepared[0].WOHI_STATUS, 'CLOSE');
   assert.throws(() => prepareTickets([{ ...ticket, service_no: 123 }], mapping));
 });
-test('MySQL source is read-only and selects full day without a status filter', async () => {
-  const keys = ['HOST', 'USER', 'PASSWORD', 'DATABASE']; const saved = {};
-  for (const prefix of ['FFG', 'WOHI']) for (const key of keys) {
-    const name = `${prefix}_MYSQL_${key}`; saved[name] = process.env[name];
-    if (prefix === 'FFG') process.env[name] = 'fixture'; else delete process.env[name];
-  }
-  let destroyed = false;
-  try {
-    const source = createWohiSource({ createConnection: async () => ({
-      execute: async (query, params) => {
-        assert.ok(query.sql.includes('SELECT * FROM piloting_tickets'));
-        assert.ok(!query.sql.includes('status'));
-        assert.deepEqual(params, ['2026-11-02 00:00:00', '2026-11-03 00:00:00']); return [rows];
-      }, destroy: () => { destroyed = true; },
-    }) });
-    assert.equal(await source.fetchToday(now), rows); assert.equal(destroyed, true);
-  } finally { for (const [name, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[name]; else process.env[name] = value;
-  } }
+test('MongoDB source selects a complete WIB day using BSON UTC dates and no status filter', async () => {
+  const source = createWohiSource({ find(query) {
+    assert.deepEqual(Object.keys(query), ['reported_date']);
+    assert.equal(query.reported_date.$gte.toISOString(), '2026-11-01T17:00:00.000Z');
+    assert.equal(query.reported_date.$lt.toISOString(), '2026-11-02T17:00:00.000Z');
+    return { sort: () => ({ maxTimeMS: () => ({ toArray: async () => rows }) }) };
+  } });
+  assert.equal(await source.fetchToday(now), rows);
 });
 test('Excel summary equals detail totals and preserves textual service and literal strings', async () => {
   const bytes = await buildWohiExcel(prepareTickets(rows, mapping));

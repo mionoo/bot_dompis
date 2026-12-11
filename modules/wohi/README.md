@@ -21,9 +21,9 @@ Data tanpa pemetaan branch dicatat dan jumlahnya dibalas pada tes manual.
 
 ## Konfigurasi dan penggunaan
 
-1. Gunakan akun MySQL SELECT saja dan pastikan reported_date disimpan sebagai
-   waktu WIB. Koneksi mengikuti FFG_MYSQL_*; opsional WOHI_MYSQL_* menggantikannya.
-   Lihat .env.wohi.example. Tidak diperlukan tabel atau migrasi MySQL baru.
+1. Ikuti panduan migrasi MongoDB. Sumber adalah piloting_tickets pada MONGO_URI;
+   reported_date harus BSON Date UTC. Batas hari laporan dihitung dalam WIB.
+   Lihat .env.wohi.example.
 2. Restart bot setelah pembaruan. Kirim `/wohi_SURABAYA` di grup/topik tujuan.
    Ganti SURABAYA dengan branch yang terdaftar. Binding tersimpan di wohi_groups,
    terpisah dari grup FFG/B2B. Hanya binding ACTIVE yang menerima laporan.
@@ -51,7 +51,7 @@ Jadwal 02:00 hingga 22:00 memakai hari berjalan. Tanggal laporan dan jadwal
 pengiriman ditampilkan terpisah. Command manual /teswohi tetap memakai hari
 berjalan, termasuk jika command dikirim pada 00:00.
 Tanggal acuan ditentukan dari jadwal awal, walaupun job mengantre sampai hari
-berikutnya. Status mengikuti data MySQL saat SELECT dijalankan, bukan rekonstruksi
+berikutnya. Status mengikuti data MongoDB saat query dijalankan, bukan rekonstruksi
 status historis. Validator yang belum memperbarui INSERA dapat membuat status
 laporan tertinggal. Jangan menjalankan beberapa proses scheduler sekaligus.
 

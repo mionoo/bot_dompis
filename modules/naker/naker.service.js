@@ -10,19 +10,6 @@ async function simpanNewNaker(data) {
   return naker.save()
 }
 
-async function updateLabour(nik, labour, telegramId) {
-  return Nakers.updateOne(
-    { NIK: nik },
-    {
-      $set: {
-        LABOUR: labour,
-        ID_TELEGRAM: telegramId,
-      },
-    }
-  )
-}
-
-
 async function findOfficer() {
   return await Nakers.find({
     LEVEL: {
@@ -112,7 +99,6 @@ function formatField(label, value) {
 
 module.exports = { 
   findNaker, 
-  updateLabour, 
   findOfficer, 
   getPicMappingByHSA, 
   updateTelegramId,

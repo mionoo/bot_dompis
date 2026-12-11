@@ -4,7 +4,7 @@ const schema = new mongoose.Schema(
   {},
   {
     strict: false,
-    collection: "all_tickets",
+    collection: "piloting_tickets",
   }
 );
 

@@ -1,5 +1,5 @@
 
-//hookDompis.cekDb.js
+// Pencarian master teknisi dan grup.
 const { cariNakers , Nakers} = require('../../models/users');
 const { cariGroups, Groups } = require('../../models/group');
 const { Idgrups } = require('../../models/idgrupTelegram'); // 🔥 ganti ini

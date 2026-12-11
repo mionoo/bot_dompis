@@ -2,7 +2,6 @@
 
 const { analyzePloting } = require("./ploting.analyzer");
 const { buildMessagePloting } = require("./ploting.formatter");
-const { sendWithSplit } = require("../ttr/ttr.sender");
 
 const { getPicMappingByHSA } = require("./ploting.service");
 

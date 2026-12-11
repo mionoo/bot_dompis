@@ -1,54 +1,34 @@
 # FFG Dompis
 
-Python `DOWNLOAD_AREA3` memeriksa tiket baru setelah commit MySQL dan menyimpan
-detail tiket MATCH ke collection `ffg_tickets`. Bot Node.js menangani sinkronisasi
-status, perhitungan SLA, dan laporan Telegram.
-
-Notifikasi login INSERA tetap memakai mekanisme existing. Tidak diperlukan
-perubahan Apps Script atau migrasi tabel MySQL. Collection MongoDB `ffg_tickets`,
-`ffg_state`, dan `ffg_deliveries`, dan `ffg_groups` terpisah dari collection operasional yang dihapus
-oleh `test.js`.
+Tiket dan job FFG_MATCH disimpan bersama oleh downloader Python di MongoDB.
+Worker feature_jobs.py melakukan matching Apps Script dan menyimpan MATCH ke
+ffg_tickets. Bot Node menghitung SLA dan mengirim laporan, sementara proses
+`npm run ffg:worker` memperbarui snapshot dari piloting_tickets.
 
 ## Persiapan dan aktivasi
 
-1. Periksa skema asli `piloting_tickets`, termasuk keunikan `incident`, tipe teks
-   pada `service_no`, serta kolom tanggal dan status yang diperbarui validator.
-   Siapkan akun MySQL dengan izin SELECT saja yang dapat diakses dari bot-dompis.
-2. Isi konfigurasi Node.js sesuai `.env.ffg.example`. Untuk Python, isi `config.py`
-   di `DOWNLOAD_AREA3`; environment variable dapat menggantikan nilai tersebut.
-   Gunakan token Apps Script yang sudah dirotasi.
-3. Daftarkan tujuan FFG dengan command `/ffg_SURABAYA` di grup atau topik tujuan.
-   Ganti SURABAYA dengan branch yang terdaftar pada data master. Binding disimpan
-   di collection `ffg_groups`, terpisah dari TTR/B2B. Kedua jadwal memakai tujuan
-   yang sama. Satu branch dapat memiliki beberapa tujuan grup atau topik.
-4. Pasang dependensi Node.js dengan `npm ci`. Uji menggunakan database MongoDB
-   percobaan dan pemetaan grup percobaan terlebih dahulu. Tanggal MySQL dianggap
-   sebagai waktu WIB; pastikan sesuai dengan data sumber.
-5. Aktifkan `FFG_ENABLED=1` di Node.js dan konfigurasi Python. Jalankan satu worker
-   dengan `npm run ffg:worker`, terpisah dari bot yang dijalankan dengan `npm start`.
-   Worker Node.js hanya menyinkronkan status; scraper Python melakukan matching
-   dan penyimpanan langsung ke MongoDB. Gunakan pengelola proses. Kunci MySQL
-   mencegah dua worker sinkronisasi berjalan bersamaan.
-6. Uji perubahan OPEN ke CLOSE, empat status penghenti SLA, batas hari WIB,
-   timeout API Python, kegagalan penyimpanan, restart, dan pengiriman Excel.
-   Pengujian lokal tidak mengirim pesan ke grup produksi.
+1. Ikuti [panduan MongoDB](../../docs/MONGODB.md): sumber tiket MongoDB wajib
+   replica set, incident unik, service_no string, dan tanggal BSON Date UTC.
+2. Gunakan MONGO_URI yang sama pada Node serta MONGO_URI/MONGO_DATABASE pada
+   downloader dan validator. Isi token Apps Script melalui konfigurasi aman.
+3. Daftarkan `/ffg_SURABAYA@NamaBot` pada grup/topik. Binding berada di ffg_groups
+   dan tidak mengubah binding TTR/B2B. Satu branch dapat memiliki beberapa tujuan.
+4. Install dependensi, uji pada database khusus, lalu aktifkan FFG_ENABLED=1 pada
+   Python dan Node. Jalankan hanya satu worker status FFG; lease MongoDB mencegah
+   dua worker membaca bersamaan. Worker harus tetap diperbarui saat cutover.
+5. Uji OPEN/CLOSE/reopen, batas hari WIB, timeout API, restart, dan Excel.
 
 ## Alur pemeriksaan dan sinkronisasi
 
-- Matching dilakukan oleh `DOWNLOAD_AREA3/ffg_checker.py` untuk tiket baru yang
-  sudah di-commit. Tidak ada matching atau batas tanggal awal di Node.js.
-  Python mencoba ulang kegagalan maksimal tiga kali. Pekerjaan yang hilang saat
-  proses berhenti tidak dipulihkan otomatis. Lihat `DOWNLOAD_AREA3/README_FFG.md`.
-- Hanya tiket MATCH dengan `status_validasi=OPEN` di MongoDB yang disinkronkan
-  dari MySQL. Pencarian berdasarkan incident tetap mengambil perubahan terakhir
-  ke CLOSE. Setelah perubahan disimpan, tiket CLOSE tidak disinkronkan lagi.
-- Tiket CLOSE tetap tersedia untuk rekap per jam dan Excel tanpa batas usia
-  sinkronisasi per tiket. Tiket yang dibuka kembali tidak terdeteksi otomatis.
-- Dokumen versi lama mengambil `ticket.status_validasi` jika tersedia. Nilai
-  yang hilang atau tidak diketahui tidak otomatis dianggap OPEN.
-- Incident yang tidak ditemukan di sumber mempertahankan status terakhir,
-  mendapat `sync_error`, dan dikecualikan dari laporan. Kegagalan sinkronisasi
-  tidak mengubah data sumber MySQL.
+- Matching Python memakai batch maksimal 100 service unik. Masing-masing batch
+  mencoba API tiga kali, lalu job dilepas untuk retry persisten. Setelah sepuluh
+  klaim gagal, job menjadi DEAD untuk pemeriksaan. Restart tidak menghilangkan job.
+- Worker Node menyegarkan seluruh incident MATCH, termasuk CLOSE, agar reopen
+  yang sudah terdeteksi validator ikut terbaca. Periksa batas revalidasi tujuh
+  hari pada panduan migrasi.
+- Snapshot CLOSE tetap tersedia untuk rekap dan Excel. Status tidak diketahui
+  tidak otomatis dianggap OPEN. Incident hilang diberi sync_error dan dilewati.
+- Tidak ada matching API pada Node atau penghapusan data sumber oleh laporan.
 
 ## Jadwal notifikasi dan SLA
 
@@ -130,7 +110,7 @@ Dari folder `bot_12Agustus`, jalankan:
 npm run test:ffg
 ```
 
-Pengujian menggunakan data contoh dan simulasi, tanpa koneksi MySQL/MongoDB,
+Pengujian menggunakan data contoh dan simulasi, tanpa koneksi produksi,
 pemanggilan Apps Script, atau pengiriman Telegram. Excel diperiksa dengan
 membuat lalu membaca kembali isinya secara lokal.
 
