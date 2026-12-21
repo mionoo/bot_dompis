@@ -63,6 +63,7 @@ async function runFfg(mode, now = new Date(), runtime = {}) {
   // Per-document freshness also protects missing incidents and partial scans.
   tickets = tickets.filter(
     (t) =>
+      t.status_validasi !== "ANOMALI" &&
       !t.sync_error &&
       t.synced_at &&
       // CLOSE snapshots are final and remain eligible for the hourly report.
@@ -84,7 +85,7 @@ async function runFfg(mode, now = new Date(), runtime = {}) {
   for (const group of groups) {
     const area = normalizeBranch(group.BRANCH);
     if (!area) { summary.skipped++; continue; }
-    const list = tickets
+    let list = tickets
       .filter(
         (t) => normalizeBranch(workzones.get(t.workzone)?.BRANCH) === area,
       )
@@ -92,6 +93,10 @@ async function runFfg(mode, now = new Date(), runtime = {}) {
         ...t,
         HSA: normalize(workzones.get(t.workzone)?.SERVICE_AREA),
       }));
+    if (list.length) {
+      const filter = runtime.excludeAnomalies || require("../piloting/source").excludeAnomalies;
+      list = await filter(list);
+    }
     if (!list.length) { summary.skipped++; continue; }
     const zone = mapping.find(
       (g) => normalizeBranch(g.BRANCH) === area,

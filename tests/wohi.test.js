@@ -91,7 +91,7 @@ test('unknown categories retained, duplicates use latest source row, service num
 });
 test('MongoDB source selects a complete WIB day using BSON UTC dates and no status filter', async () => {
   const source = createWohiSource({ find(query) {
-    assert.deepEqual(Object.keys(query), ['reported_date']);
+    assert.deepEqual(query.status_validasi, { $ne: 'ANOMALI' });
     assert.equal(query.reported_date.$gte.toISOString(), '2026-11-01T17:00:00.000Z');
     assert.equal(query.reported_date.$lt.toISOString(), '2026-11-02T17:00:00.000Z');
     return { sort: () => ({ maxTimeMS: () => ({ toArray: async () => rows }) }) };

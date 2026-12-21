@@ -196,6 +196,7 @@ test('report selection, attachment schedule and period dedup without Telegram', 
       incident: 'CLOSED1', workzone: 'STO1', synced_at: new Date(+now - 3600000) },
     { ...snapshot(row, now), incident: 'STALE1', workzone: 'STO1', synced_at: new Date(0) },
     { ...snapshot(row, now), incident: 'OTHER_BRANCH', workzone: 'STO2' },
+    { ...snapshot(row, now), incident: 'ANOMALY_STALE', workzone: 'STO1' },
   ];
   let texts = [], files = [], states = [], detailUpdates = [], fresh = true, fail = false;
   const keys = new Set();
@@ -214,7 +215,7 @@ test('report selection, attachment schedule and period dedup without Telegram', 
     keys.add(doc._id);
   };
   Deliveries.updateOne = async (filter, update) => { states.push(update.$set.status); detailUpdates.push(update.$set); };
-  const runtime = { getBotByZone: async () => ({ telegram: {
+  const runtime = { excludeAnomalies: async rows => rows.filter(row => row.incident !== "ANOMALY_STALE"), getBotByZone: async () => ({ telegram: {
     sendMessage: async (chat, text, options) => {
       assert.equal(options.message_thread_id, 2);
       if (fail) throw new Error('lost response');
@@ -228,6 +229,7 @@ test('report selection, attachment schedule and period dedup without Telegram', 
       assert.ok(texts[0].includes('OPEN1'));
       assert.ok(!texts[0].includes('CLOSED1') && !texts[0].includes('STALE1'));
       assert.ok(!texts[0].includes('OTHER_BRANCH'));
+      assert.ok(!texts[0].includes('ANOMALY_STALE'));
       assert.equal(files.length, 0);
     });
     await t.test('same destination/slot is not sent twice', async () => {
@@ -266,7 +268,7 @@ test('report selection, attachment schedule and period dedup without Telegram', 
     await t.test('Excel failure records successful text and Telegram error code', async () => {
       const bot = { telegram: { sendMessage: async () => ({ message_id: 123 }),
         sendDocument: async () => { throw { response: { error_code: 429, parameters: { retry_after: 12 } } }; } } };
-      const result = await runFfg('hourly', now, { trigger: 'manual', requestId: 'TEST_BOT:PRIVATE:2',
+      const result = await runFfg('hourly', now, { ...runtime, trigger: 'manual', requestId: 'TEST_BOT:PRIVATE:2',
         getBotByZone: async () => bot });
       assert.equal(result.failed, 1);
       const detail = detailUpdates.at(-1);

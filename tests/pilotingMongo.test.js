@@ -79,6 +79,16 @@ test('MongoDB piloting integration', { skip: !process.env.PILOTING_TEST_URI }, a
       assert.equal(await SegmentTickets.countDocuments(), 1);
       assert.equal(await AllTickets.countDocuments(), 3);
     });
+    await t.test('ANOMALI is excluded even while the segment snapshot still contains it', async () => {
+      await AllTickets.updateOne({ incident: 'OPEN1' }, { $set: { status_validasi: 'ANOMALI' } });
+      assert.equal(await SegmentTickets.countDocuments(), 1);
+      assert.deepEqual(await SegmentTickets.find({}).lean(), []);
+      const rows = await createWohiSource().fetchToday(new Date('2026-11-14T04:00:00Z'));
+      assert.ok(!rows.some(row => row.incident === 'OPEN1'));
+      await processTickets();
+      assert.equal(await SegmentTickets.countDocuments(), 0);
+      assert.equal(await AllTickets.countDocuments(), 3);
+    });
   } finally {
     await db.dropDatabase(); // Only this randomly named database on the explicit test server.
     await mongoose.disconnect();

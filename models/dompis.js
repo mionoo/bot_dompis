@@ -45,6 +45,14 @@ const SegmentTicketsSchema = new mongoose.Schema(
   },
 );
 
+// Segment snapshots may predate a validation status change.
+SegmentTicketsSchema.post("find", async function (rows) {
+  if (!rows.length) return;
+  const { excludeAnomalies } = require("../modules/piloting/source");
+  const current = await excludeAnomalies(rows);
+  if (current.length !== rows.length) return mongoose.overwriteMiddlewareResult(current);
+});
+
 const SegmentTickets = mongoose.model("segment_tickets", SegmentTicketsSchema);
 
 

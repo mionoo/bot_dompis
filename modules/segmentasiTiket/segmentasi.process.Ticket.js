@@ -46,7 +46,7 @@ async function rebuild(session) {
   // AMBIL SEMUA DATA
   // =================================
 
-  const cursor = AllTickets.find({}).session(session).lean().cursor();
+  const cursor = AllTickets.find({ status_validasi: { $ne: "ANOMALI" } }).session(session).lean().cursor();
 
   await SegmentTickets.deleteMany({}, { session });
   let bulkOps = [];
