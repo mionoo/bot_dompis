@@ -38,7 +38,7 @@ async function fetchCurrent(ids) {
   const result = [];
   for (let i = 0; i < ids.length; i += 100) {
     result.push(...await sourceTickets().find({ ...nonAnomaly, incident: { $in: ids.slice(i, i + 100) } },
-      { projection: { incident: 1, service_no: 1, status: 1, status_date: 1, resolve_date: 1,
+      { projection: { incident: 1, service_no: 1, status: 1, last_validation_error: 1, status_date: 1, resolve_date: 1,
         reported_date: 1, source_ticket: 1, customer_type: 1, customer_segment: 1, service_type: 1,
         summary: 1, workzone: 1, classification_flag: 1, classification_path: 1, owner_group: 1 } })
       .maxTimeMS(15000).toArray());
@@ -55,6 +55,7 @@ function eligibleTicket(ticket) {
 function prepareReminder(tracked, current, segment, group) {
   if (
     !current ||
+    current.last_validation_error === "NOT_FOUND" ||
     !eligibleTicket(current) ||
     !normalize(current.status) ||
     normalize(current.status) === "CLOSED" ||
