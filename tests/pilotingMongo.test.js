@@ -89,6 +89,16 @@ test('MongoDB piloting integration', { skip: !process.env.PILOTING_TEST_URI }, a
       assert.equal(await SegmentTickets.countDocuments(), 0);
       assert.equal(await AllTickets.countDocuments(), 3);
     });
+    await t.test('archived incidents stay excluded even if a snapshot still contains them', async () => {
+      const { excludeAnomalies } = require('../modules/piloting/source');
+      await db.collection('piloting_ticket_anomalies').insertOne({ incident: 'OPEN1' });
+      await AllTickets.deleteOne({ incident: 'OPEN1' });
+      await SegmentTickets.create({ incident: 'OPEN1', status: 'ANALYSIS' });
+      assert.equal(await SegmentTickets.countDocuments(), 1);
+      assert.deepEqual(await SegmentTickets.find({}).lean(), []);
+      assert.deepEqual(await excludeAnomalies([{ incident: 'OPEN1' }, { incident: 'SQM1' }]),
+        [{ incident: 'SQM1' }]);
+    });
   } finally {
     await db.dropDatabase(); // Only this randomly named database on the explicit test server.
     await mongoose.disconnect();

@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { tickets: sourceTickets, nonAnomaly } = require("../piloting/source");
+const { tickets: sourceTickets, nonAnomaly, excludeAnomalies } = require("../piloting/source");
 const moment = require("moment-timezone");
 const { Groups } = require("../../models/group");
 const { SegmentTickets } = require("../../models/dompis");
@@ -202,7 +202,10 @@ async function runGaul(scheduledAt = new Date(), options = {}) {
   );
   const groups = await Groups.find({}).lean();
   const byWorkzone = new Map(groups.map((g) => [normalize(g.WORKZONE), g]));
+  const previous = await excludeAnomalies(tracked.map(t => ({ incident: t.previous_incident })));
+  const eligiblePrevious = new Set(previous.map(t => t.incident));
   const reminders = tracked
+    .filter(t => eligiblePrevious.has(t.previous_incident))
     .map((t) => {
       const row = current.get(t.incident);
       return prepareReminder(
