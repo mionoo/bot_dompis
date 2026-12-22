@@ -1,7 +1,7 @@
 const { randomBytes } = require('node:crypto');
 const { Markup } = require('telegraf');
 const { tickets } = require('../piloting/source');
-const { resolveBinding, normalize } = require('./remind.binding');
+const { resolveZone, normalize } = require('./remind.binding');
 const { settings } = require('./remind.service');
 
 const PAGE_SIZE = 8;
@@ -29,21 +29,21 @@ function menu(draft) {
   if (start + PAGE_SIZE < draft.options.length) navigation.push(button('Berikutnya ›', 'next'));
   if (navigation.length) rows.push(navigation);
   rows.push([button('Kosongkan', 'clear'), button('Simpan', 'save')]);
-  const text = `🔔 Pilih segmen pengingat\nWilayah: ${draft.scope.serviceArea || draft.scope.branch}\n` +
+  const text = `🔔 Pilih segmen pengingat\nWilayah: ${draft.scope.label}\n` +
     `Terpilih: ${draft.selected.size}\nHalaman ${draft.page + 1}/${Math.ceil(draft.options.length / PAGE_SIZE)}`;
   return [text, Markup.inlineKeyboard(rows)];
 }
 
-async function openRemind(ctx) {
+async function openRemind(ctx, zone) {
   if (!['group', 'supergroup'].includes(ctx.chat?.type)) {
-    return ctx.reply('Jalankan /setremind di grup atau topik yang sudah memiliki binding.');
+    return ctx.reply('Jalankan /setremind di grup atau topik tujuan pengingat.');
   }
   if (!await isAdmin(ctx)) return ctx.reply('Hanya admin grup yang bisa mengatur pengingat.');
   const chatId = String(ctx.chat.id);
   const topicId = topicOf(ctx.message);
-  const scope = await resolveBinding(chatId, topicId);
-  if (!scope) return ctx.reply('Binding wilayah atau ZONEBOT untuk tujuan ini belum jelas. Periksa binding grup atau topik.');
-  const key = JSON.stringify([chatId, topicId]);
+  const scope = await resolveZone(zone);
+  if (!scope) return ctx.reply('Belum ada workzone yang terpetakan ke ZONEBOT ini.');
+  const key = JSON.stringify([zone, chatId, topicId]);
   const existing = await settings().findOne({ _id: key });
   const saved = existing?.segments || [];
   const customerTypes = await tickets().distinct('customer_type', {
@@ -63,11 +63,11 @@ async function openRemind(ctx) {
   (ctx.session ||= {}).remind = draft;
 }
 
-async function handleRemindButton(ctx) {
+async function handleRemindButton(ctx, zone) {
   const [, token, action] = ctx.callbackQuery.data.split(':');
   const draft = ctx.session?.remind;
   const message = ctx.callbackQuery.message;
-  if (!draft || draft.token !== token || draft.expiresAt <= Date.now() ||
+  if (!draft || draft.scope.zone !== zone || draft.token !== token || draft.expiresAt <= Date.now() ||
       draft.messageId !== message?.message_id || draft.topicId !== topicOf(message) ||
       draft.chatId !== String(ctx.chat?.id)) {
     return ctx.answerCbQuery('Menu ini sudah kedaluwarsa atau milik admin lain.');
@@ -78,15 +78,15 @@ async function handleRemindButton(ctx) {
     await ctx.answerCbQuery();
     if (action === 'save') {
       if (!await isAdmin(ctx)) return ctx.editMessageText('Hanya admin grup yang bisa menyimpan pengingat.');
-      const current = await resolveBinding(draft.chatId, draft.topicId);
-      if (!current || current.branch !== draft.scope.branch || current.serviceArea !== draft.scope.serviceArea) {
+      const current = await resolveZone(zone);
+      if (!current) {
         delete ctx.session.remind;
-        return ctx.editMessageText('Binding berubah. Buka ulang /setremind.');
+        return ctx.editMessageText('Zona ini tidak memiliki workzone. Buka ulang /setremind setelah pemetaan diperbaiki.');
       }
       const segments = [...draft.selected].sort();
       if (segments.length) {
         await settings().updateOne({ _id: draft.key }, { $set: {
-          chat_id: draft.chatId, topic_id: draft.topicId, branch: current.branch, service_area: current.serviceArea,
+          chat_id: draft.chatId, topic_id: draft.topicId, zone,
           segments, updated_at: new Date(),
         } }, { upsert: true });
       } else {
@@ -94,7 +94,7 @@ async function handleRemindButton(ctx) {
       }
       delete ctx.session.remind;
       return ctx.editMessageText(segments.length
-        ? `✅ Pengingat tersimpan\nWilayah: ${current.serviceArea || current.branch}\n${segments.join(', ')}`
+        ? `✅ Pengingat tersimpan\nWilayah: ${current.label}\n${segments.join(', ')}`
         : 'Pengingat untuk tujuan ini dihentikan.');
     }
     if (action === 'clear') draft.selected.clear();

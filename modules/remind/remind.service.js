@@ -1,7 +1,7 @@
 const { database, tickets, nonAnomaly } = require('../piloting/source');
 const { SegmentTickets } = require('../../models/dompis');
 const { Groups } = require('../../models/group');
-const { resolveBinding } = require('./remind.binding');
+const { resolveScope } = require('./remind.binding');
 
 const ACTIVE_STATUS = ['OPEN', 'ANALYSIS', 'BACKEND', 'DRAFT', 'PENDING', 'RESOLVED'];
 const settings = () => database().collection('remind_settings');
@@ -29,7 +29,7 @@ async function activeTickets(scope, segments) {
 }
 
 function messages(scope, rows) {
-  const title = `🔔 PENGINGAT TIKET AKTIF\nWilayah: ${scope.serviceArea || scope.branch}\nTotal: ${rows.length} tiket`;
+  const title = `🔔 PENGINGAT TIKET AKTIF\nWilayah: ${scope.label}\nTotal: ${rows.length} tiket`;
   const result = [];
   let chunk = title;
   let segment;
@@ -62,15 +62,14 @@ async function claimSlot(destination, scheduledAt) {
 }
 
 async function runRemind(scheduledAt, runtime = {}) {
-  const configs = await settings().find({ 'segments.0': { $exists: true } }).toArray();
+  const configs = await settings().find({ zone: { $exists: true }, 'segments.0': { $exists: true } }).toArray();
   if (!configs.length) return;
-  const mapping = await Groups.find({}).lean();
+  const mapping = await Groups.find({}).select('ZONEBOT WORKZONE BRANCH').lean();
   const getBot = runtime.getBotByZone || require('../../core/globalSender').getBotByZone;
   for (const config of configs) {
     try {
-      const scope = await resolveBinding(config.chat_id, config.topic_id, mapping);
-      // A different current binding requires an admin to save a new reminder.
-      if (!scope || config.branch !== scope.branch || config.service_area !== scope.serviceArea) continue;
+      const scope = resolveScope(config.zone, mapping);
+      if (!scope) continue;
       const rows = await activeTickets(scope, config.segments);
       if (!rows.length || !await claimSlot(config._id, scheduledAt)) continue;
       const bot = await getBot(scope.zone);

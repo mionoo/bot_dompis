@@ -6,23 +6,22 @@ const { resolveScope } = require('../modules/remind/remind.binding');
 const { openRemind, handleRemindButton } = require('../modules/remind/remind.commands');
 const { runRemind, settings } = require('../modules/remind/remind.service');
 const { Groups } = require('../models/group');
-const { Idgrups } = require('../models/idgrupTelegram');
 const { SegmentTickets } = require('../models/dompis');
 
-test('scope follows a single existing area/branch and rejects ambiguous routing', () => {
+test('scope uses only mappings for the receiving bot and excludes overlapping workzones', () => {
   const mapping = [
-    { BRANCH: 'SURABAYA', SERVICE_AREA: 'INJOKO', WORKZONE: 'IJK', ZONEBOT: 'AssistSuramadu' },
-    { BRANCH: 'SURABAYA', SERVICE_AREA: 'KEBALEN', WORKZONE: 'KBL', ZONEBOT: 'AssistSuramadu' },
+    { BRANCH: 'SURABAYA', WORKZONE: 'IJK', ZONEBOT: 'AssistSuramadu' },
+    { BRANCH: 'MALANG', WORKZONE: 'MLG', ZONEBOT: 'Assist2' },
+    { BRANCH: 'SURABAYA', WORKZONE: 'KBL', ZONEBOT: 'AssistSuramadu' },
+    { BRANCH: 'MALANG', WORKZONE: 'KBL', ZONEBOT: 'Assist2' },
   ];
-  assert.deepEqual(resolveScope([mapping[0]], mapping).workzones, ['IJK']);
-  assert.deepEqual(resolveScope([{ BRANCH: 'SURABAYA' }], mapping).workzones, ['IJK', 'KBL']);
-  assert.equal(resolveScope(mapping, mapping), null);
-  assert.equal(resolveScope([{ BRANCH: 'SURABAYA' }], [
-    mapping[0], { ...mapping[1], ZONEBOT: 'Assist2' },
-  ]), null);
+  assert.deepEqual(resolveScope('AssistSuramadu', mapping).workzones, ['IJK']);
+  assert.deepEqual(resolveScope('Assist2', mapping).workzones, ['MLG']);
+  assert.equal(resolveScope('Assist1', mapping), null);
+  assert.equal(resolveScope('unknown', mapping), null);
 });
 
-test('admin can save several segments and reminders respect binding and latest ticket status', {
+test('admin saves independent bot/topic selections without /set; reports stay in the bot zone', {
   skip: !process.env.PILOTING_TEST_URI,
 }, async () => {
   await mongoose.connect(process.env.PILOTING_TEST_URI, { dbName: 'remind_' + randomUUID().replaceAll('-', '') });
@@ -35,19 +34,26 @@ test('admin can save several segments and reminders respect binding and latest t
     reply: async () => topic, answerCbQuery: async () => {}, editMessageText: async () => {},
   };
   try {
-    await Groups.create(scope);
-    await Idgrups.create({ ...scope, ID_GRUP: '-100', ID_TOPIC_GRUP: '15', TIPE_GRUP: 'REPORT', STATUS: 'ACTIVE' });
-    await openRemind(ctx);
-    const draft = ctx.session.remind;
-    const press = action => {
-      ctx.callbackQuery = { data: `remind:${draft.token}:${action}`, message: topic };
-      return handleRemindButton(ctx);
-    };
-    await press('toggle-' + draft.options.indexOf('HVC_PLATINUM'));
-    await press('next');
-    await press('toggle-' + draft.options.indexOf('INDIBIZ'));
-    await press('save');
-    assert.deepEqual((await settings().findOne({})).segments, ['HVC_PLATINUM', 'INDIBIZ']);
+    await Groups.create([scope, { BRANCH: 'MALANG', WORKZONE: 'KBL', ZONEBOT: 'Assist2' }]);
+
+    async function save(zone, context, segments) {
+      await openRemind(context, zone);
+      const draft = context.session.remind;
+      const press = action => {
+        context.callbackQuery = { data: `remind:${draft.token}:${action}`, message: context.message };
+        return handleRemindButton(context, zone);
+      };
+      for (const segment of segments) await press('toggle-' + draft.options.indexOf(segment));
+      await press('save');
+    }
+    await save('AssistSuramadu', ctx, ['HVC_PLATINUM', 'INDIBIZ']);
+    await save('Assist2', { ...ctx, session: {} }, ['INDIBIZ']);
+    const otherTopic = { message_id: 8, message_thread_id: 16 };
+    await save('AssistSuramadu', { ...ctx, session: {}, message: otherTopic, reply: async () => otherTopic }, ['REGULER']);
+    assert.deepEqual((await settings().findOne({ zone: 'AssistSuramadu', topic_id: '15' })).segments,
+      ['HVC_PLATINUM', 'INDIBIZ']);
+    assert.equal(await settings().countDocuments({}), 3);
+    await settings().insertOne({ _id: 'old', chat_id: '-200', topic_id: '5', segments: ['INDIBIZ'] });
 
     const rows = [
       { incident: 'INC_ACTIVE', jenis_tiket: 'INDIBIZ' },
@@ -68,21 +74,24 @@ test('admin can save several segments and reminders respect binding and latest t
     await db.collection('piloting_ticket_anomalies').insertOne({ incident: 'INC_ARCHIVED' });
 
     const sent = [];
-    const runtime = { getBotByZone: async zone => {
-      assert.equal(zone, 'AssistSuramadu');
-      return { telegram: { sendMessage: async (...args) => sent.push(args) } };
-    } };
+    const runtime = { getBotByZone: async zone => ({
+      telegram: { sendMessage: async (...args) => sent.push([zone, ...args]) },
+    }) };
     const slot = new Date('2026-12-22T03:15:00Z');
     await runRemind(slot, runtime);
     await runRemind(slot, runtime);
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0][0], '-100');
-    assert.match(sent[0][1], /INC_ACTIVE/);
-    assert.doesNotMatch(sent[0][1], /INC_(MISSING|ANOMALI|ARCHIVED|CLOSED|OTHER)/);
-    assert.deepEqual(sent[0][2], { message_thread_id: 15 });
-    await Idgrups.deleteMany({});
+    assert.equal(sent.length, 3);
+    const first = sent.find(([zone, , , options]) => zone === 'AssistSuramadu' && options.message_thread_id === 15);
+    assert.equal(first[1], '-100');
+    assert.match(first[2], /INC_ACTIVE/);
+    assert.doesNotMatch(first[2], /INC_(MISSING|ANOMALI|ARCHIVED|CLOSED|OTHER)/);
+    const second = sent.find(([zone]) => zone === 'Assist2');
+    assert.match(second[2], /INC_OTHER_AREA/);
+    assert.doesNotMatch(second[2], /INC_ACTIVE/);
+    assert.match(sent.find(([, , , options]) => options.message_thread_id === 16)[2], /INC_OTHER_SEGMENT/);
+    await Groups.deleteMany({});
     await runRemind(new Date(+slot + 900000), runtime);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 3);
   } finally {
     await db.dropDatabase();
     await mongoose.disconnect();

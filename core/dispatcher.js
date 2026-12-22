@@ -101,7 +101,7 @@ async function handleGroupBinding(ctx, { text, prefix, Model, label }) {
   }
 }
 
-async function dispatch(ctx) {
+async function dispatch(ctx, zone) {
   const { parseCommand } = require("./commandParser");
   const parsed = parseCommand(ctx.message?.text, ctx.chat?.type, ctx.botInfo?.username || ctx.me);
   if (parsed.ignore) return;
@@ -151,7 +151,7 @@ async function dispatch(ctx) {
   }
 
   if (isCommand("setremind")) {
-    return require("../modules/remind/remind.commands").openRemind(ctx);
+    return require("../modules/remind/remind.commands").openRemind(ctx, zone);
   }
 
   if (isCommand("set")) {
