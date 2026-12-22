@@ -4,6 +4,7 @@ function planReports(date, ffgEnabled, wohiEnabled = false, gaulEnabled = false)
   const operational = (hour >= 8 && hour < 22) || minute === 0;
   return { scheduledAt: new Date(date), operational,
     label: hour >= 8 && hour < 22 ? 'SIANG' : 'MALAM',
+    remindDue: operational && minute % 15 === 0,
     includeTTR: operational, includeGamas: operational && minute === 0,
     ffgActive: ffgEnabled, ffgHourly: ffgEnabled && minute === 0,
     gaulDue: gaulEnabled && minute === 0,
@@ -13,9 +14,11 @@ function createReportScheduler(deps, queue, logger = console) {
   async function runSchedulerJob(job) {
     const scheduledAt = job.scheduledAt || new Date();
     let operationalReady = false;
+    let segmentReady = false;
     if (job.operational !== false) {
       try {
         await deps.segment();
+        segmentReady = true;
         if (job.includeTTR) await deps.ttr();
         await deps.officer();
         await deps.ploting();
@@ -28,6 +31,10 @@ function createReportScheduler(deps, queue, logger = console) {
     if (job.gaulDue) {
       try { await deps.gaul(scheduledAt); }
       catch (_) { logger.error('❌ Laporan GAUL gagal; periksa koneksi sumber'); }
+    }
+    if (segmentReady && job.remindDue && deps.remind) {
+      try { await deps.remind(scheduledAt); }
+      catch (_) { logger.error('❌ Pengingat segmen gagal; laporan lain tetap berjalan'); }
     }
     if (operationalReady) {
       try {

@@ -150,6 +150,10 @@ async function dispatch(ctx) {
     return;
   }
 
+  if (isCommand("setremind")) {
+    return require("../modules/remind/remind.commands").openRemind(ctx);
+  }
+
   if (isCommand("set")) {
     if (!ctx.chat.type.includes("group")) {
       return ctx.reply("⚠️ Hanya bisa di group");

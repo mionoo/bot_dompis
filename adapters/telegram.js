@@ -55,6 +55,7 @@ BOTS.forEach(({ bot, label }) => {
   bot.use(session());
 
   bot.on("text", (ctx) => dispatch(ctx));
+  bot.action(/^remind:/, ctx => require("../modules/remind/remind.commands").handleRemindButton(ctx));
   bot.action(/^editnaker:/, ctx => require("../modules/naker/naker.edit").handleEditNakerButton(ctx));
 
   bot.catch(async (err, ctx) => {

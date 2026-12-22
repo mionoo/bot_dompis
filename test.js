@@ -13,13 +13,14 @@ const {
 
 const { runFfg } = require("./modules/ffg/ffg.service");
 const { runGaul } = require("./modules/gaul/gaul.service");
+const { runRemind } = require("./modules/remind/remind.service");
 const { runWohi } = require("./modules/wohi/wohi.service");
 const { reportQueue } = require("./core/reportQueue");
 const { planReports, createReportScheduler } = require("./core/reportSchedule");
 const scheduler = createReportScheduler({
   segment: jalanSegmentasi, ttr: runTTR, officer: runTtrOfficer,
   ploting: runPloting, b2b: runTtrb2b, hd: runTtrHD, gamas: runGamas,
-  clearSegment: clearSegmentTickets, ffg: runFfg, wohi: runWohi, gaul: runGaul,
+  clearSegment: clearSegmentTickets, ffg: runFfg, wohi: runWohi, gaul: runGaul, remind: runRemind,
 }, reportQueue);
 
 // Satu cron sepanjang hari. Malam di luar menit 00 hanya menjalankan FFG.

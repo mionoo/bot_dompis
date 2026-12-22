@@ -55,3 +55,22 @@ test('manual and scheduled jobs share one queue without overlapping', async () =
     queue.enqueue('manual2', 'manual', run('manual2'))]);
   assert.deepEqual(events, ['cron', 'manual1', 'manual2']);
 });
+
+test('reminders use TTR slots and cannot block cleanup or FFG on failure', async () => {
+  const events = [];
+  const date = new Date('2026-10-25T02:15:00Z'); // 09:15 WIB
+  const deps = Object.fromEntries(['segment', 'ttr', 'officer', 'ploting', 'b2b', 'hd',
+    'clearSegment'].map(key => [key, async () => events.push(key)]));
+  deps.remind = async actual => {
+    assert.equal(+actual, +date);
+    events.push('remind');
+    throw new Error('test rate limit');
+  };
+  deps.ffg = async mode => events.push(mode);
+  const scheduler = createReportScheduler(deps, createReportQueue(logger), logger);
+  assert.equal(planReports(new Date('2026-10-25T15:15:00Z'), false).remindDue, false);
+  assert.equal(planReports(new Date('2026-10-25T16:00:00Z'), false).remindDue, true);
+  await scheduler.runSchedulerJob(planReports(date, true));
+  assert.deepEqual(events, ['segment', 'ttr', 'officer', 'ploting', 'b2b', 'hd',
+    'remind', 'clearSegment', 'active']);
+});
