@@ -52,13 +52,16 @@ function eligibleTicket(ticket) {
     normalize(ticket?.owner_group) !== "ERM-RETENSI";
 }
 
+const HIDDEN_REMINDER_STATUSES = new Set(["CLOSED", "SALAMSIM", "MEDIACARE"]);
+
 function prepareReminder(tracked, current, segment, group) {
+  const status = normalize(current?.status);
   if (
     !current ||
     current.last_validation_error === "NOT_FOUND" ||
     !eligibleTicket(current) ||
-    !normalize(current.status) ||
-    normalize(current.status) === "CLOSED" ||
+    !status ||
+    HIDDEN_REMINDER_STATUSES.has(status) ||
     typeof current.service_no !== "string"
   )
     return null;

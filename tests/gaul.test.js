@@ -9,7 +9,9 @@ test('GAUL uses authoritative status, MongoDB mapping fallback and tags matching
   const current = { incident: 'NEW', classification_flag: 'TECHNICAL', service_no: '00123', status: 'BACKEND', reported_date: '2026-11-14 09:00:00', workzone: 'PME' };
   const group = { SERVICE_AREA: 'PAMEKASAN', BRANCH: 'SURABAYA', ZONEBOT: 'AssistSuramadu' };
   assert.equal(prepareReminder(tracked, null, null, group), null);
-  assert.equal(prepareReminder(tracked, { ...current, status: 'CLOSED' }, null, group), null);
+  for (const status of ['CLOSED', ' salamsim ', 'MEDIACARE']) {
+    assert.equal(prepareReminder(tracked, { ...current, status }, null, group), null);
+  }
   assert.equal(prepareReminder(tracked, { ...current, last_validation_error: 'NOT_FOUND' }, null, group), null);
   const reminder = prepareReminder(tracked, current, null, group);
   const pic = { NAMA: 'PIC <1>', ID_TELEGRAM: '123', SERVICE_AREA: 'PAMEKASAN', LEVEL: ' Korlap ' };
