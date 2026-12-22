@@ -150,6 +150,10 @@ async function dispatch(ctx, zone) {
     return;
   }
 
+  if (isCommand("testremind")) {
+    return require("../modules/remind/remind.manual").testRemind(ctx, zone);
+  }
+
   if (isCommand("setremind")) {
     return require("../modules/remind/remind.commands").openRemind(ctx, zone);
   }

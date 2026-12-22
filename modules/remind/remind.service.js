@@ -1,6 +1,7 @@
 const { database, tickets, nonAnomaly } = require('../piloting/source');
 const { SegmentTickets } = require('../../models/dompis');
 const { Groups } = require('../../models/group');
+const { rank, sortSegments } = require('./remind.segments');
 const { resolveScope } = require('./remind.binding');
 
 const ACTIVE_STATUS = ['OPEN', 'ANALYSIS', 'BACKEND', 'DRAFT', 'PENDING', 'RESOLVED'];
@@ -33,7 +34,8 @@ function messages(scope, rows) {
   const result = [];
   let chunk = title;
   let segment;
-  for (const row of rows) {
+  const ordered = [...rows].sort((a, b) => rank(a.jenis_tiket) - rank(b.jenis_tiket));
+  for (const row of ordered) {
     const line = `${row.incident} — ${row.status} | ${row.workzone}`;
     const section = `\n\n📌 ${row.jenis_tiket}\n${line}`;
     const addition = segment === row.jenis_tiket ? `\n${line}` : section;
@@ -70,7 +72,9 @@ async function runRemind(scheduledAt, runtime = {}) {
     try {
       const scope = resolveScope(config.zone, mapping);
       if (!scope) continue;
-      const rows = await activeTickets(scope, config.segments);
+      const segments = sortSegments(config.segments);
+      if (!segments.length) continue;
+      const rows = await activeTickets(scope, segments);
       if (!rows.length || !await claimSlot(config._id, scheduledAt)) continue;
       const bot = await getBot(scope.zone);
       const options = config.topic_id ? { message_thread_id: Number(config.topic_id) } : {};

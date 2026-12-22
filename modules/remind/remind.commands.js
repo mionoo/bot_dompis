@@ -1,13 +1,11 @@
 const { randomBytes } = require('node:crypto');
 const { Markup } = require('telegraf');
-const { tickets } = require('../piloting/source');
-const { resolveZone, normalize } = require('./remind.binding');
+const { resolveZone } = require('./remind.binding');
 const { settings } = require('./remind.service');
+const { segments, sortSegments } = require('./remind.segments');
 
 const PAGE_SIZE = 8;
 const TTL_MS = 15 * 60 * 1000;
-const DEFAULT_SEGMENTS = ['HVC_DIAMOND', 'HVC_PLATINUM', 'HVC_GOLD', 'HVC_SILVER', 'INDIBIZ',
-  'REGULER', 'DATIN', 'WIFI_ID', 'TOP_OLO', 'NODE_B', 'GAMAS'];
 
 function topicOf(message) {
   return message?.message_thread_id ? String(message.message_thread_id) : null;
@@ -45,14 +43,9 @@ async function openRemind(ctx, zone) {
   if (!scope) return ctx.reply('Belum ada workzone yang terpetakan ke ZONEBOT ini.');
   const key = JSON.stringify([zone, chatId, topicId]);
   const existing = await settings().findOne({ _id: key });
-  const saved = existing?.segments || [];
-  const customerTypes = await tickets().distinct('customer_type', {
-    workzone: { $in: scope.workzones }, customer_segment: 'PL-TSEL', status_validasi: { $ne: 'ANOMALI' },
-  });
-  const options = [...new Set([...DEFAULT_SEGMENTS, ...customerTypes.map(normalize), ...saved]
-    .filter(segment => /^[A-Z0-9_ -]{1,48}$/.test(segment)))].sort();
+  const saved = sortSegments(existing?.segments || []);
   const draft = {
-    key, chatId, topicId, scope, options, selected: new Set(saved), page: 0,
+    key, chatId, topicId, scope, options: segments, selected: new Set(saved), page: 0,
     token: randomBytes(8).toString('hex'), expiresAt: Date.now() + TTL_MS,
   };
   const [text, keyboard] = menu(draft);
@@ -83,7 +76,7 @@ async function handleRemindButton(ctx, zone) {
         delete ctx.session.remind;
         return ctx.editMessageText('Zona ini tidak memiliki workzone. Buka ulang /setremind setelah pemetaan diperbaiki.');
       }
-      const segments = [...draft.selected].sort();
+      const segments = sortSegments([...draft.selected]);
       if (segments.length) {
         await settings().updateOne({ _id: draft.key }, { $set: {
           chat_id: draft.chatId, topic_id: draft.topicId, zone,

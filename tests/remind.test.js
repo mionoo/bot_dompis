@@ -4,7 +4,9 @@ const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
 const { resolveScope } = require('../modules/remind/remind.binding');
 const { openRemind, handleRemindButton } = require('../modules/remind/remind.commands');
-const { runRemind, settings } = require('../modules/remind/remind.service');
+const { testRemind } = require('../modules/remind/remind.manual');
+const { SEGMENT_PRIORITY } = require('../modules/branch/branch.data');
+const { runRemind, messages, settings } = require('../modules/remind/remind.service');
 const { Groups } = require('../models/group');
 const { SegmentTickets } = require('../models/dompis');
 
@@ -39,6 +41,7 @@ test('admin saves independent bot/topic selections without /set; reports stay in
     async function save(zone, context, segments) {
       await openRemind(context, zone);
       const draft = context.session.remind;
+      assert.deepEqual(draft.options, Object.keys(SEGMENT_PRIORITY));
       const press = action => {
         context.callbackQuery = { data: `remind:${draft.token}:${action}`, message: context.message };
         return handleRemindButton(context, zone);
@@ -89,6 +92,27 @@ test('admin saves independent bot/topic selections without /set; reports stay in
     assert.match(second[2], /INC_OTHER_AREA/);
     assert.doesNotMatch(second[2], /INC_ACTIVE/);
     assert.match(sent.find(([, , , options]) => options.message_thread_id === 16)[2], /INC_OTHER_SEGMENT/);
+    const dm = [];
+    const privateCtx = { ...ctx, chat: { id: 13, type: 'private' },
+      message: { text: '/testremind -100 15' }, reply: async text => dm.push(text) };
+    const dependencies = {
+      segment: async () => {}, clear: async () => {},
+      startManualReport: async (target, job) => {
+        assert.equal(target.chat.type, 'private');
+        await job.run();
+      },
+    };
+    const slots = await db.collection('remind_delivery_slots').countDocuments();
+    await testRemind(privateCtx, 'AssistSuramadu', dependencies);
+    assert.match(dm[0], /INC_ACTIVE/);
+    assert.doesNotMatch(dm[0], /INC_(MISSING|ANOMALI|ARCHIVED|CLOSED|OTHER)/);
+    assert.equal(await db.collection('remind_delivery_slots').countDocuments(), slots);
+    await testRemind({ ...privateCtx, telegram: { getChatMember: async () => ({ status: 'member' }) } },
+      'AssistSuramadu', dependencies);
+    assert.match(dm[1], /Tidak ada pengaturan/);
+    await testRemind({ ...privateCtx, chat: { type: 'group' } }, 'AssistSuramadu', dependencies);
+    assert.match(dm[2], /japri/);
+    assert.equal(sent.length, 3);
     await Groups.deleteMany({});
     await runRemind(new Date(+slot + 900000), runtime);
     assert.equal(sent.length, 3);
@@ -96,4 +120,13 @@ test('admin saves independent bot/topic selections without /set; reports stay in
     await db.dropDatabase();
     await mongoose.disconnect();
   }
+});
+
+test('reminder report orders segments by SEGMENT_PRIORITY instead of alphabetically', () => {
+  const row = { incident: 'INC1', status: 'OPEN', workzone: 'IJK' };
+  const [message] = messages({ label: 'SURABAYA' }, [
+    { ...row, jenis_tiket: 'DATIN' },
+    { ...row, jenis_tiket: 'NODE_B_PREMIUM' },
+  ]);
+  assert.ok(message.indexOf('📌 NODE_B_PREMIUM') < message.indexOf('📌 DATIN'));
 });
