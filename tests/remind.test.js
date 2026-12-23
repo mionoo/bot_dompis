@@ -38,18 +38,21 @@ test('admin saves independent bot/topic selections without /set; reports stay in
   try {
     await Groups.create([scope, { BRANCH: 'MALANG', WORKZONE: 'KBL', ZONEBOT: 'Assist2' }]);
 
-    async function save(zone, context, segments) {
+    async function save(zone, context, segments, mode = 'branch') {
       await openRemind(context, zone);
       const draft = context.session.remind;
-      assert.deepEqual(draft.options, Object.keys(SEGMENT_PRIORITY));
       const press = action => {
         context.callbackQuery = { data: `remind:${draft.token}:${action}`, message: context.message };
         return handleRemindButton(context, zone);
       };
+      await press(mode);
+      await press('pick-0');
+      if (mode === 'area') await press('pick-0');
+      assert.deepEqual(draft.options, Object.keys(SEGMENT_PRIORITY));
       for (const segment of segments) await press('toggle-' + draft.options.indexOf(segment));
       await press('save');
     }
-    await save('AssistSuramadu', ctx, ['HVC_PLATINUM', 'INDIBIZ']);
+    await save('AssistSuramadu', ctx, ['HVC_PLATINUM', 'INDIBIZ'], 'area');
     await save('Assist2', { ...ctx, session: {} }, ['INDIBIZ']);
     const otherTopic = { message_id: 8, message_thread_id: 16 };
     await save('AssistSuramadu', { ...ctx, session: {}, message: otherTopic, reply: async () => otherTopic }, ['REGULER']);
@@ -66,7 +69,7 @@ test('admin saves independent bot/topic selections without /set; reports stay in
       { incident: 'INC_CLOSED', jenis_tiket: 'HVC_PLATINUM' },
       { incident: 'INC_OTHER_SEGMENT', jenis_tiket: 'REGULER' },
       { incident: 'INC_OTHER_AREA', jenis_tiket: 'INDIBIZ', workzone: 'KBL' },
-    ].map(row => ({ status: 'OPEN', workzone: 'IJK', ...row }));
+    ].map(row => ({ status: 'OPEN', workzone: 'IJK', reported_date: new Date(), ...row }));
     await SegmentTickets.insertMany(rows);
     await db.collection('piloting_tickets').insertMany(rows.filter(row => row.incident !== 'INC_ARCHIVED').map(row => ({
       ...row,
@@ -98,7 +101,6 @@ test('admin saves independent bot/topic selections without /set; reports stay in
     const dependencies = {
       segment: async () => {}, clear: async () => {},
       startManualReport: async (target, job) => {
-        assert.equal(target.chat.type, 'private');
         await job.run();
       },
     };
@@ -112,6 +114,12 @@ test('admin saves independent bot/topic selections without /set; reports stay in
     assert.match(dm[1], /Tidak ada pengaturan/);
     await testRemind({ ...privateCtx, chat: { type: 'group' } }, 'AssistSuramadu', dependencies);
     assert.match(dm[2], /japri/);
+    const groupMessages = [];
+    await testRemind({ ...ctx, reply: async (...args) => groupMessages.push(args) },
+      'AssistSuramadu', dependencies, true);
+    assert.match(groupMessages[0][0], /HSA: INJOKO/);
+    assert.equal(groupMessages[0][1].message_thread_id, 15);
+    assert.equal(await db.collection('remind_delivery_slots').countDocuments(), slots);
     assert.equal(sent.length, 3);
     await Groups.deleteMany({});
     await runRemind(new Date(+slot + 900000), runtime);
@@ -123,10 +131,10 @@ test('admin saves independent bot/topic selections without /set; reports stay in
 });
 
 test('reminder report orders segments by SEGMENT_PRIORITY instead of alphabetically', () => {
-  const row = { incident: 'INC1', status: 'OPEN', workzone: 'IJK' };
+  const row = { incident: 'INC1', status: 'OPEN', workzone: 'IJK', reported_date: new Date() };
   const [message] = messages({ label: 'SURABAYA' }, [
     { ...row, jenis_tiket: 'DATIN' },
     { ...row, jenis_tiket: 'NODE_B_PREMIUM' },
   ]);
-  assert.ok(message.indexOf('📌 NODE_B_PREMIUM') < message.indexOf('📌 DATIN'));
+  assert.ok(message.indexOf('📌 <b>NODE_B_PREMIUM</b>') < message.indexOf('📌 <b>DATIN</b>'));
 });

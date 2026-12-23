@@ -4,6 +4,10 @@ const { Groups } = require('../../models/group');
 const { rank, sortSegments } = require('./remind.segments');
 const { resolveScope } = require('./remind.binding');
 
+const { analyzeTTR } = require('../ttr/ttr.analyzer');
+const { buildTTRMessage } = require('../ttr/ttr.formatter');
+const escape = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 const ACTIVE_STATUS = ['OPEN', 'ANALYSIS', 'BACKEND', 'DRAFT', 'PENDING', 'RESOLVED'];
 const settings = () => database().collection('remind_settings');
 
@@ -12,7 +16,7 @@ async function activeTickets(scope, segments) {
     workzone: { $in: scope.workzones },
     jenis_tiket: { $in: segments },
     status: { $in: ACTIVE_STATUS },
-  }).select('incident jenis_tiket status workzone').sort({ jenis_tiket: 1, incident: 1 }).lean();
+  }).select('incident jenis_tiket status workzone reported_date booking_date guarantee_status service_no SERVICE_AREA').sort({ jenis_tiket: 1, incident: 1 }).lean();
   const confirmed = new Map();
   for (let start = 0; start < rows.length; start += 1000) {
     const current = await tickets().find({
@@ -30,24 +34,25 @@ async function activeTickets(scope, segments) {
 }
 
 function messages(scope, rows) {
-  const title = `🔔 PENGINGAT TIKET AKTIF\nWilayah: ${scope.label}\nTotal: ${rows.length} tiket`;
+  const areas = new Map((scope.groups || []).map(group => [group.WORKZONE.trim(), group.SERVICE_AREA]));
+  const grouped = analyzeTTR([...rows].sort((a, b) => rank(a.jenis_tiket) - rank(b.jenis_tiket)).map(row => ({
+    HSA: escape(areas.get(row.workzone) || row.SERVICE_AREA || row.workzone),
+    SEGMEN: row.jenis_tiket, TIKET: escape(row.incident), STO: escape(row.workzone),
+    REPORTED_DATE: row.reported_date, BOOKING_DATE: row.booking_date,
+    STATUS_FFG: row.guarantee_status, ND: escape(row.service_no),
+  })));
   const result = [];
-  let chunk = title;
-  let segment;
-  const ordered = [...rows].sort((a, b) => rank(a.jenis_tiket) - rank(b.jenis_tiket));
-  for (const row of ordered) {
-    const line = `${row.incident} — ${row.status} | ${row.workzone}`;
-    const section = `\n\n📌 ${row.jenis_tiket}\n${line}`;
-    const addition = segment === row.jenis_tiket ? `\n${line}` : section;
-    if (chunk.length + addition.length > 3800) {
-      result.push(chunk);
-      chunk = title + section;
-    } else {
-      chunk += addition;
+  for (const [hsa, entries] of Object.entries(grouped)) {
+    let chunk = '';
+    for (const line of buildTTRMessage(hsa, entries).split('\n')) {
+      if (chunk.length + line.length + 1 > 3800) {
+        result.push(chunk);
+        chunk = `📍 <b>HSA: ${hsa}</b> (lanjutan)\n`;
+      }
+      chunk += line + '\n';
     }
-    segment = row.jenis_tiket;
+    if (chunk.trim()) result.push(chunk.trimEnd());
   }
-  result.push(chunk);
   return result;
 }
 
@@ -66,19 +71,20 @@ async function claimSlot(destination, scheduledAt) {
 async function runRemind(scheduledAt, runtime = {}) {
   const configs = await settings().find({ zone: { $exists: true }, 'segments.0': { $exists: true } }).toArray();
   if (!configs.length) return;
-  const mapping = await Groups.find({}).select('ZONEBOT WORKZONE BRANCH').lean();
+  const mapping = await Groups.find({}).select('ZONEBOT WORKZONE BRANCH SERVICE_AREA').lean();
   const getBot = runtime.getBotByZone || require('../../core/globalSender').getBotByZone;
   for (const config of configs) {
     try {
-      const scope = resolveScope(config.zone, mapping);
+      const scope = resolveScope(config.zone, mapping, config);
       if (!scope) continue;
       const segments = sortSegments(config.segments);
       if (!segments.length) continue;
       const rows = await activeTickets(scope, segments);
-      if (!rows.length || !await claimSlot(config._id, scheduledAt)) continue;
+      const report = messages(scope, rows);
+      if (!report.length || !await claimSlot(config._id, scheduledAt)) continue;
       const bot = await getBot(scope.zone);
-      const options = config.topic_id ? { message_thread_id: Number(config.topic_id) } : {};
-      for (const text of messages(scope, rows)) await bot.telegram.sendMessage(config.chat_id, text, options);
+      const options = { parse_mode: 'HTML', ...(config.topic_id ? { message_thread_id: Number(config.topic_id) } : {}) };
+      for (const text of report) await bot.telegram.sendMessage(config.chat_id, text, options);
     } catch (error) {
       console.warn('Pengingat segmen gagal:', error.code || error.name);
     }
