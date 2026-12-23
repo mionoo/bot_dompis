@@ -143,3 +143,18 @@ test('reminder report orders segments by SEGMENT_PRIORITY instead of alphabetica
   ]);
   assert.ok(message.indexOf('📌 <b>NODE_B_PREMIUM</b>') < message.indexOf('📌 <b>DATIN</b>'));
 });
+
+test('branch packs multiple HSA blocks and splits long reports at ticket lines', () => {
+  const ticket = (index, area) => ({
+    incident: `INC${100000 + index}`, status: 'OPEN', workzone: 'KBL',
+    SERVICE_AREA: area, jenis_tiket: 'INDIBIZ', reported_date: new Date(),
+  });
+  const short = messages({}, [ticket(1, 'KEBALEN'), ticket(2, 'MANYAR')]);
+  assert.equal(short.length, 1);
+  assert.match(short[0], /HSA: KEBALEN/);
+  assert.match(short[0], /HSA: MANYAR/);
+  const long = messages({}, Array.from({ length: 250 }, (_, i) => ticket(i, 'KEBALEN')));
+  assert.ok(long.length > 1);
+  assert.ok(long.every(chunk => chunk.length <= 3800 && chunk.includes('HSA: KEBALEN')));
+  assert.equal(long.join('\n').match(/<code>INC\d+<\/code>/g).length, 250);
+});

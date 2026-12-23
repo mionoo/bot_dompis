@@ -42,17 +42,26 @@ function messages(scope, rows) {
     STATUS_FFG: row.guarantee_status, ND: escape(row.service_no),
   })));
   const result = [];
+  let chunk = '';
   for (const [hsa, entries] of Object.entries(grouped)) {
-    let chunk = '';
-    for (const line of buildTTRMessage(hsa, entries).split('\n')) {
+    const block = buildTTRMessage(hsa, entries).trimEnd();
+    if (chunk && chunk.length + block.length + 2 <= 3800) {
+      chunk += '\n' + block + '\n';
+      continue;
+    }
+    if (chunk) {
+      result.push(chunk.trimEnd());
+      chunk = '';
+    }
+    for (const line of block.split('\n')) {
       if (chunk.length + line.length + 1 > 3800) {
-        result.push(chunk);
+        result.push(chunk.trimEnd());
         chunk = `📍 <b>HSA: ${hsa}</b> (lanjutan)\n`;
       }
       chunk += line + '\n';
     }
-    if (chunk.trim()) result.push(chunk.trimEnd());
   }
+  if (chunk.trim()) result.push(chunk.trimEnd());
   return result;
 }
 
