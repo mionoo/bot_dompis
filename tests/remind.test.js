@@ -115,10 +115,15 @@ test('admin saves independent bot/topic selections without /set; reports stay in
     await testRemind({ ...privateCtx, chat: { type: 'group' } }, 'AssistSuramadu', dependencies);
     assert.match(dm[2], /japri/);
     const groupMessages = [];
-    await testRemind({ ...ctx, reply: async (...args) => groupMessages.push(args) },
-      'AssistSuramadu', dependencies, true);
-    assert.match(groupMessages[0][0], /HSA: INJOKO/);
-    assert.equal(groupMessages[0][1].message_thread_id, 15);
+    const trigger = { ...privateCtx, message: { text: '/tesremind' },
+      telegram: { getChatMember: async () => assert.fail('No admin check for broadcast'), sendMessage: async (...args) => groupMessages.push(args) } };
+    await testRemind(trigger, 'AssistSuramadu', dependencies, true);
+    assert.equal(groupMessages[0][0], '-100');
+    assert.match(groupMessages[0][1], /HSA: INJOKO/);
+    assert.equal(groupMessages[0][2].message_thread_id, 15);
+    await testRemind({ ...trigger, chat: { type: 'supergroup' } }, 'AssistSuramadu', dependencies, true);
+    assert.deepEqual(groupMessages.map(call => call[2].message_thread_id).sort(), [15, 16]);
+    assert.doesNotMatch(groupMessages.map(call => call[1]).join(' '), /INC_OTHER_AREA/);
     assert.equal(await db.collection('remind_delivery_slots').countDocuments(), slots);
     assert.equal(sent.length, 3);
     await Groups.deleteMany({});

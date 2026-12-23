@@ -69,8 +69,9 @@ async function claimSlot(destination, scheduledAt) {
 }
 
 async function runRemind(scheduledAt, runtime = {}) {
-  const configs = await settings().find({ zone: { $exists: true }, 'segments.0': { $exists: true } }).toArray();
-  if (!configs.length) return;
+  const configs = runtime.configs || await settings().find({ zone: { $exists: true }, 'segments.0': { $exists: true } }).toArray();
+  const result = { sent: 0, failed: 0 };
+  if (!configs.length) return result;
   const mapping = await Groups.find({}).select('ZONEBOT WORKZONE BRANCH SERVICE_AREA').lean();
   const getBot = runtime.getBotByZone || require('../../core/globalSender').getBotByZone;
   for (const config of configs) {
@@ -81,14 +82,17 @@ async function runRemind(scheduledAt, runtime = {}) {
       if (!segments.length) continue;
       const rows = await activeTickets(scope, segments);
       const report = messages(scope, rows);
-      if (!report.length || !await claimSlot(config._id, scheduledAt)) continue;
+      if (!report.length || (!runtime.configs && !await claimSlot(config._id, scheduledAt))) continue;
       const bot = await getBot(scope.zone);
       const options = { parse_mode: 'HTML', ...(config.topic_id ? { message_thread_id: Number(config.topic_id) } : {}) };
       for (const text of report) await bot.telegram.sendMessage(config.chat_id, text, options);
+      result.sent++;
     } catch (error) {
+      result.failed++;
       console.warn('Pengingat segmen gagal:', error.code || error.name);
     }
   }
+  return result;
 }
 
 module.exports = { activeTickets, messages, runRemind, settings };

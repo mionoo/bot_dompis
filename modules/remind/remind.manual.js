@@ -1,6 +1,6 @@
 const { startManualReport } = require('../../core/manualReport');
 const { resolveZone } = require('./remind.binding');
-const { activeTickets, messages, settings } = require('./remind.service');
+const { activeTickets, messages, settings, runRemind } = require('./remind.service');
 const { sortSegments } = require('./remind.segments');
 
 async function canManage(ctx, chatId) {
@@ -13,20 +13,40 @@ async function canManage(ctx, chatId) {
 }
 
 async function testRemind(ctx, zone, dependencies = {}, toGroup = false) {
-  if (toGroup && !['group', 'supergroup'].includes(ctx.chat?.type)) return ctx.reply('Jalankan /tesremind di grup atau topik tujuan.');
-  if (!toGroup && ctx.chat?.type !== 'private') return ctx.reply('Gunakan /testremind lewat japri bot.');
+  const command = toGroup ? 'tesremind' : 'testremind';
+  if (ctx.chat?.type !== 'private') return ctx.reply(`Gunakan /${command} lewat japri bot.`);
   const args = (ctx.message?.text || '').trim().split(/\s+/).slice(1);
+  if (toGroup) {
+    if (args.length) return ctx.reply('Gunakan /tesremind tanpa ID.');
+    const enqueue = dependencies.startManualReport || startManualReport;
+    return enqueue(ctx, {
+      command,
+      message: 'Pengingat zona ini masuk antrean.',
+      prepare: async () => {},
+      run: async () => {
+        const configs = await settings().find({ zone, 'segments.0': { $exists: true } }).toArray();
+        if (!configs.length) return ctx.reply('Belum ada tujuan pengingat di zona ini.');
+        const segment = dependencies.segment || require('../segmentasiTiket/segmentasi.start').jalanSegmentasi;
+        const clear = dependencies.clear || require('../segmentasiTiket/segmentasi.clear').clearSegmentTickets;
+        await segment();
+        try {
+          const { sent, failed } = await runRemind(new Date(), {
+            configs, getBotByZone: async () => ({ telegram: ctx.telegram }),
+          });
+          await ctx.reply(`Pengingat selesai. Terkirim: ${sent}, gagal: ${failed}, dilewati: ${configs.length - sent - failed}.`);
+        } finally {
+          await clear();
+        }
+      },
+    });
+  }
   if (args.length > 2 || (args.length && !/^-[1-9]\d*$/.test(args[0])) ||
       (args[1] && !/^(0|[1-9]\d*)$/.test(args[1]))) {
-    return ctx.reply('Format: /testremind [ID grup] [ID topik]');
+    return ctx.reply(`Format: /${command} [ID grup] [ID topik]`);
   }
   const query = { zone, 'segments.0': { $exists: true } };
-  if (toGroup) {
-    query.chat_id = String(ctx.chat.id);
-    query.topic_id = ctx.message?.message_thread_id ? String(ctx.message.message_thread_id) : null;
-  }
-  if (!toGroup && args[0]) query.chat_id = args[0];
-  if (!toGroup && args[1]) query.topic_id = args[1] === '0' ? null : args[1];
+  if (args[0]) query.chat_id = args[0];
+  if (args[1]) query.topic_id = args[1] === '0' ? null : args[1];
   const configs = await settings().find(query).toArray();
   const adminByChat = new Map();
   const allowed = [];
@@ -39,15 +59,15 @@ async function testRemind(ctx, zone, dependencies = {}, toGroup = false) {
   if (!allowed.length) return ctx.reply('Tidak ada pengaturan pengingat di zona ini yang bisa kamu kelola.');
   if (allowed.length > 1) {
     const examples = allowed.slice(0, 12).map(config =>
-      `/testremind ${config.chat_id} ${config.topic_id || '0'}`);
+      `/${command} ${config.chat_id} ${config.topic_id || '0'}`);
     return ctx.reply(`Ada beberapa tujuan. Pilih pengaturan dengan ID grup/topik:\n${examples.join('\n')}`);
   }
 
   const config = allowed[0];
   const enqueue = dependencies.startManualReport || startManualReport;
   return enqueue(ctx, {
-    command: toGroup ? 'tesremind' : 'testremind',
-    message: toGroup ? 'Pengingat masuk antrean untuk grup/topik ini.' : 'Tes pengingat masuk antrean. Hasil dikirim ke japri ini.',
+    command,
+    message: 'Tes pengingat masuk antrean. Hasil dikirim ke japri ini.',
     prepare: async () => {},
     run: async () => {
       // Verify authorization again if the report had to wait in the queue.
@@ -68,11 +88,7 @@ async function testRemind(ctx, zone, dependencies = {}, toGroup = false) {
       }
       const report = messages(scope, rows);
       if (!report.length) return ctx.reply('Tidak ada tiket aktif yang cocok dengan pengaturan ini.');
-      for (const text of report) {
-        const options = { parse_mode: 'HTML' };
-        if (toGroup && latest.topic_id) options.message_thread_id = Number(latest.topic_id);
-        await ctx.reply(text, options);
-      }
+      for (const text of report) await ctx.reply(text, { parse_mode: 'HTML' });
     },
   });
 }
